@@ -11,7 +11,7 @@
     "postinstall": "xattr -cr node_modules/.cache/mongodb-memory-server 2>/dev/null || true"
   },
   "dependencies": {
-    "archiver": "^8.0.0",
+    "archiver": "^7.0.1",
     "bcryptjs": "^2.4.3",
     "compression": "^1.8.1",
     "cookie-parser": "^1.4.7",

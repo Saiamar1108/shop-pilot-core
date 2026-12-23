@@ -2,12 +2,20 @@ const env = require("./env");
 const mongoose = require("mongoose");
 const { startLocalMongod } = require("../utils/localMongod");
 
+mongoose.connection.on("disconnected", () => {
+  console.warn("MongoDB disconnected. Mongoose will attempt to reconnect.");
+});
+
+mongoose.connection.on("reconnected", () => {
+  console.log("MongoDB reconnected successfully");
+});
+
+// Throws on failure so the caller can decide whether to retry.
 async function connectDB() {
   let uri = process.env.MONGODB_URI || env.mongodbUri;
 
   if (!uri) {
-    console.error("MongoDB connection failed: MONGODB_URI is not set in environment variables and no fallback URI is configured");
-    process.exit(1);
+    throw new Error("MONGODB_URI is not set and no fallback URI is configured");
   }
 
   if (uri === "memory") {
@@ -15,24 +23,11 @@ async function connectDB() {
     console.log("Using local embedded MongoDB (development)");
   }
 
-  try {
-    mongoose.connection.on("disconnected", () => {
-      console.warn("MongoDB disconnected. Mongoose will attempt to reconnect.");
-    });
-
-    mongoose.connection.on("reconnected", () => {
-      console.log("MongoDB reconnected successfully");
-    });
-
-    const conn = await mongoose.connect(uri, {
-      serverSelectionTimeoutMS: 10000,
-      socketTimeoutMS: 45000,
-    });
-    console.log(`MongoDB connected successfully: ${conn.connection.host}/${conn.connection.name}`);
-  } catch (error) {
-    console.error("MongoDB connection failed:", error.message);
-    process.exit(1);
-  }
+  const conn = await mongoose.connect(uri, {
+    serverSelectionTimeoutMS: 10000,
+    socketTimeoutMS: 45000,
+  });
+  console.log(`MongoDB connected successfully: ${conn.connection.host}/${conn.connection.name}`);
 }
 
 module.exports = connectDB;

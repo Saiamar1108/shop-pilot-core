@@ -4,6 +4,7 @@ const morgan = require("morgan");
 const cookieParser = require("cookie-parser");
 const helmet = require("helmet");
 const compression = require("compression");
+const mongoose = require("mongoose");
 
 const connectDB = require("./config/db");
 const env = require("./config/env");
@@ -25,6 +26,9 @@ const supplierRoutes = require("./routes/supplierRoutes");
 const purchaseOrderRoutes = require("./routes/purchaseOrderRoutes");
 
 const app = express();
+
+// true once the database is connected and startup tasks have finished
+let ready = false;
 
 // trust proxy (needed for Render / HTTPS)
 app.set("trust proxy", 1);
@@ -75,6 +79,17 @@ app.get("/health", (req, res) => {
   res.json({
     success: true,
     message: "ShopPilot AI API is running",
+    database: ready && mongoose.connection.readyState === 1 ? "connected" : "unavailable",
+  });
+});
+
+// answer straight away while the database is unavailable
+app.use((req, res, next) => {
+  if (ready && mongoose.connection.readyState === 1) return next();
+  res.set("Retry-After", "10");
+  return res.status(503).json({
+    success: false,
+    message: "ShopPilot is starting up or its database is unavailable. Please try again shortly.",
   });
 });
 
@@ -95,26 +110,35 @@ app.use("/purchase-orders", purchaseOrderRoutes);
 app.use(notFound);
 app.use(errorHandler);
 
-// start server
-async function startServer() {
-  try {
-    await connectDB();
-    await Setting.syncIndexes();
-    await runTenancyMigration();
-    await seedDemoAccount();
-
-    // Verify SMTP config exists
-    if (!env.smtpHost || !env.smtpUser || !env.smtpPass) {
-      console.warn("\n⚠️ WARNING: SMTP email provider is not configured! Password resets will fail to deliver emails. Please set SMTP_HOST, SMTP_USER, and SMTP_PASS in backend/.env.\n");
+// Connect and prepare the database, retrying until it succeeds. The server is
+// already listening by now, so an outage gives clear 503s, not hung requests.
+async function initDatabase() {
+  for (let attempt = 1; !ready; attempt += 1) {
+    try {
+      await connectDB();
+      await Setting.syncIndexes();
+      await runTenancyMigration();
+      await seedDemoAccount();
+      ready = true;
+      console.log("Database ready");
+    } catch (err) {
+      const delayMs = Math.min(attempt * 5000, 30000);
+      console.error(
+        `Database startup failed (attempt ${attempt}): ${err.message}. Retrying in ${delayMs / 1000}s`,
+      );
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
     }
-
-    app.listen(env.port, () => {
-      console.log(`ShopPilot AI API running on http://localhost:${env.port} [${env.nodeEnv}]`);
-    });
-  } catch (err) {
-    console.error("Failed to start server:", err.message);
-    process.exit(1);
   }
 }
 
-startServer();
+// start server
+if (!env.smtpHost || !env.smtpUser || !env.smtpPass) {
+  console.warn(
+    "SMTP is not configured, so password reset emails will fail. Set SMTP_HOST, SMTP_USER and SMTP_PASS.",
+  );
+}
+
+app.listen(env.port, () => {
+  console.log(`ShopPilot AI API listening on port ${env.port} [${env.nodeEnv}]`);
+  initDatabase();
+});
