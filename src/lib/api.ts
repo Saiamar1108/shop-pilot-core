@@ -549,13 +549,6 @@ export async function getInvoices(params?: Record<string, any>) {
   }, params);
 }
 
-export async function getInvoiceSummary(params?: Record<string, any>) {
-  return cachedFetch("invoices", async () => {
-    const response = await api.get<ApiResponse<FinancialSummary>>("/invoices/summary", { params });
-    return unwrap(response);
-  }, { ...params, _summary: true });
-}
-
 // Long enough for slow 3G, short enough that nobody stands waiting for a dead line.
 const SAVE_TIMEOUT = 20000;
 
@@ -778,28 +771,6 @@ export type PurchaseOrder = {
   updatedAt?: string;
 };
 
-export type LowStockRecommendation = {
-  product: {
-    id: string;
-    name: string;
-    sku: string;
-    category: string;
-    stock: number;
-    minStock: number;
-    targetStock: number;
-    costPrice: number;
-    price: number;
-  };
-  suggestedSupplier: {
-    id: string;
-    supplierName: string;
-  } | null;
-  suggestionSource: "default" | "previous" | "none";
-  recommendedQuantity: number;
-  lastPurchasePrice: number | null;
-  purchasePrice: number;
-};
-
 // Supplier APIs
 export async function getSuppliers(params?: Record<string, any>) {
   return cachedFetch("suppliers", async () => {
@@ -824,11 +795,6 @@ export async function deleteSupplier(id: string) {
   const response = await api.delete<ApiResponse<{ message: string }>>(`/suppliers/${id}`);
   invalidateCache("suppliers");
   return response.data;
-}
-
-export async function getSupplierHistory(id: string) {
-  const response = await api.get<ApiResponse<{ supplier: Supplier; stats: any; orders: PurchaseOrder[] }>>(`/suppliers/${id}/history`);
-  return unwrap(response);
 }
 
 // Purchase Order APIs
@@ -867,18 +833,9 @@ export async function receiveGoods(id: string, payload: { receivedItems: any[]; 
   return unwrap(response);
 }
 
-export async function getLowStockAssistant() {
-  const response = await api.get<ApiResponse<LowStockRecommendation[]>>("/purchase-orders/low-stock-assistant");
-  return unwrap(response);
-}
-
 export async function markPurchaseOrderSent(id: string, payload: { channel: "whatsapp" | "email"; sentBy?: string }) {
   const response = await api.post<ApiResponse<PurchaseOrder>>(`/purchase-orders/${id}/mark-sent`, payload);
   invalidateCache("purchaseOrders");
   return unwrap(response);
 }
 
-export async function emailPurchaseOrder(id: string) {
-  const response = await api.post<{ success: boolean; message: string }>(`/purchase-orders/${id}/email`);
-  return response.data;
-}

@@ -1,668 +1,337 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { AnimatePresence } from "framer-motion";
+import { ChevronRight, Plus, Search } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { DashboardLayout } from "@/components/DashboardLayout";
-import { StatCard } from "@/components/StatCard";
-import { PageSection } from "@/components/dashboard/PageSection";
-import { Input } from "@/components/ui/input";
+import { OpenRow } from "@/components/kit/OpenRow";
+import { SidePanel } from "@/components/kit/SidePanel";
+import { SupplierDetail } from "@/components/suppliers/SupplierDetail";
+import { SupplierDialog } from "@/components/suppliers/SupplierDialog";
 import { Button } from "@/components/ui/button";
-import { EmptyState } from "@/components/ui/empty-state";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
+import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useIsMobile } from "@/hooks/use-mobile";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import {
-  Truck,
-  Users,
-  Search,
-  Mail,
-  Phone,
-  Plus,
-  Pencil,
-  MapPin,
-  FileText,
-  Star,
-  ChevronRight,
-  TrendingUp,
-  Clock,
-  MessageSquare,
-} from "lucide-react";
-import { FormEvent, useEffect, useState, useMemo } from "react";
-import {
+  getInvoices,
+  getProducts,
+  getPurchaseOrders,
   getSuppliers,
-  createSupplier,
-  updateSupplier,
-  deleteSupplier,
-  getSupplierHistory,
+  type Product,
+  type PurchaseOrder,
   type Supplier,
-  type PurchaseOrder
+  type Invoice,
 } from "@/lib/api";
-import { formatCurrency } from "@/lib/currency";
-import { toast } from "sonner";
 import { subscribeToCache } from "@/lib/apiCache";
 import { requireAuth } from "@/lib/auth-guard";
+import { runningLow } from "@/lib/day-book";
+import { isOpen, stateOf } from "@/lib/orders";
+import { idOf, keepBasket, keptBasket, onOrder, suggestedQty, supplierFor } from "@/lib/reorder";
+import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/suppliers")({
   ssr: false, // the session lives in the browser, so the server cannot check it
   beforeLoad: requireAuth,
+  // ?open=<supplier id> opens that supplier
+  validateSearch: (search: Record<string, unknown>): { open?: string } =>
+    typeof search.open === "string" ? { open: search.open } : {},
   head: () => ({ meta: [{ title: "Suppliers — ShopPilot AI" }] }),
   component: SuppliersPage,
 });
 
+type Shop = {
+  suppliers: Supplier[];
+  orders: PurchaseOrder[];
+  products: Product[];
+  invoices: Invoice[];
+};
+
 function SuppliersPage() {
-  const [suppliers, setSuppliers] = useState<Supplier[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [q, setQ] = useState("");
+  const isPhone = useIsMobile();
+  const { open } = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const [shop, setShop] = useState<Shop | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [query, setQuery] = useState("");
+  const [chosenId, setChosenId] = useState<string | null>(null);
+  const [editing, setEditing] = useState<Supplier | "new" | null>(null);
 
-  // Dialog states
-  const [dialogOpen, setDialogOpen] = useState(false);
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
-
-  // Form states
-  const [form, setForm] = useState({
-    supplierName: "",
-    contactPerson: "",
-    mobileNumber: "",
-    whatsAppNumber: "",
-    alternateNumber: "",
-    email: "",
-    gstNumber: "",
-    address: "",
-    city: "",
-    state: "",
-    pincode: "",
-    notes: "",
-    isActive: true,
-    preferredSupplier: false
-  });
-
-  // Supplier History states
-  const [historyOpen, setHistoryOpen] = useState(false);
-  const [historyLoading, setHistoryLoading] = useState(false);
-  const [selectedSupplier, setSelectedSupplier] = useState<Supplier | null>(null);
-  const [supplierStats, setSupplierStats] = useState<any>(null);
-  const [supplierOrders, setSupplierOrders] = useState<PurchaseOrder[]>([]);
-
-  const loadSuppliers = async (showLoading = true) => {
+  const load = useCallback(async () => {
     try {
-      if (showLoading) setLoading(true);
-      setError(null);
-      const data = await getSuppliers();
-      setSuppliers(data);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Unable to load suppliers");
-    } finally {
-      if (showLoading) setLoading(false);
+      const [suppliers, orders, products, invoices] = await Promise.all([
+        getSuppliers(),
+        getPurchaseOrders(),
+        getProducts(),
+        getInvoices(),
+      ]);
+      setShop({
+        suppliers,
+        orders: [...orders].sort((a, b) =>
+          String(b.createdAt ?? "").localeCompare(String(a.createdAt ?? "")),
+        ),
+        products,
+        invoices,
+      });
+      setFailed(false);
+    } catch {
+      setFailed(true);
     }
-  };
-
-  useEffect(() => {
-    void loadSuppliers(true);
-    const unsubSuppliers = subscribeToCache("suppliers", () => void loadSuppliers(false));
-    return () => {
-      unsubSuppliers();
-    };
   }, []);
 
-  const filtered = useMemo(() => {
-    return suppliers.filter((s) => {
-      const text = q.toLowerCase();
-      return (
-        s.supplierName.toLowerCase().includes(text) ||
-        (s.contactPerson && s.contactPerson.toLowerCase().includes(text)) ||
-        s.mobileNumber.includes(text) ||
-        (s.email && s.email.toLowerCase().includes(text))
+  useEffect(() => {
+    void load();
+    const stops = ["suppliers", "purchaseOrders", "products"].map((key) =>
+      subscribeToCache(key, () => void load()),
+    );
+    return () => stops.forEach((stop) => stop());
+  }, [load]);
+
+  useEffect(() => {
+    if (!open || !shop) return;
+    setChosenId(open);
+    void navigate({ search: {}, replace: true });
+  }, [open, shop, navigate]);
+
+  // What each supplier brings, their orders, and which of their products need ordering.
+  const book = useMemo(() => {
+    const now = new Date();
+    const coming = onOrder(shop?.orders ?? []);
+    const lowIds = new Set(
+      runningLow(shop?.products ?? [], shop?.invoices ?? [], now)
+        .map((item) => item.productId)
+        .filter((id) => !coming.has(id)),
+    );
+    const bring = new Map<string, Product[]>();
+    for (const product of shop?.products ?? []) {
+      const id = idOf(supplierFor(product, shop?.suppliers ?? []));
+      if (id) bring.set(id, [...(bring.get(id) ?? []), product]);
+    }
+    return { now, lowIds, bring };
+  }, [shop]);
+  const ordersOf = (id: string) =>
+    (shop?.orders ?? []).filter((order) => idOf(order.supplier) === id);
+  const lowOf = (id: string) =>
+    (book.bring.get(id) ?? []).filter((product) => book.lowIds.has(product.id));
+
+  const rows = useMemo(() => {
+    const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+    return (shop?.suppliers ?? [])
+      .filter((supplier) => {
+        const text = [
+          supplier.supplierName,
+          supplier.contactPerson,
+          supplier.mobileNumber,
+          supplier.city,
+          ...(book.bring.get(idOf(supplier)) ?? []).map((product) => product.name),
+        ]
+          .join(" ")
+          .toLowerCase();
+        return words.every((word) => text.includes(word));
+      })
+      .sort(
+        (a, b) =>
+          Number(b.isActive) - Number(a.isActive) || a.supplierName.localeCompare(b.supplierName),
       );
-    });
-  }, [suppliers, q]);
+  }, [shop, query, book]);
 
-  const activeCount = suppliers.filter(s => s.isActive).length;
-  const preferredCount = suppliers.filter(s => s.preferredSupplier).length;
+  const editor = editing && (
+    <SupplierDialog
+      supplier={editing === "new" ? undefined : editing}
+      name={editing === "new" ? query.trim() : undefined}
+      onClose={() => setEditing(null)}
+      onSaved={(saved) => {
+        setEditing(null);
+        setQuery("");
+        setChosenId(idOf(saved));
+        void load();
+      }}
+    />
+  );
 
-  const resetForm = () => {
-    setForm({
-      supplierName: "",
-      contactPerson: "",
-      mobileNumber: "",
-      whatsAppNumber: "",
-      alternateNumber: "",
-      email: "",
-      gstNumber: "",
-      address: "",
-      city: "",
-      state: "",
-      pincode: "",
-      notes: "",
-      isActive: true,
-      preferredSupplier: false
-    });
-    setEditingId(null);
-  };
+  if (!shop) {
+    return (
+      <DashboardLayout title="Suppliers">
+        {failed ? (
+          <div role="alert" className="glass-card mx-auto mt-8 max-w-md rounded-xl p-6 text-center">
+            <h2 className="text-lg font-semibold">Your suppliers did not load</h2>
+            <p className="mt-1 text-muted-foreground">Check the connection, then try again.</p>
+            <Button className="mt-4 h-11 px-6" onClick={() => void load()}>
+              Try again
+            </Button>
+          </div>
+        ) : (
+          <div role="status" className="space-y-3">
+            <span className="sr-only">Loading your suppliers…</span>
+            <Skeleton className="h-12" />
+            {Array.from({ length: 6 }, (_, index) => (
+              <Skeleton key={index} className="h-16" />
+            ))}
+          </div>
+        )}
+      </DashboardLayout>
+    );
+  }
 
-  const handleOpenCreate = () => {
-    resetForm();
-    setDialogOpen(true);
-  };
+  if (shop.suppliers.length === 0) {
+    return (
+      <DashboardLayout title="Suppliers">
+        <div className="glass-card mx-auto mt-8 max-w-md rounded-xl p-6 text-center">
+          <h2 className="text-lg font-semibold">No suppliers yet</h2>
+          <p className="mt-1 text-muted-foreground">
+            Add who you buy from. A name and a phone number is enough to send them orders on
+            WhatsApp.
+          </p>
+          <Button variant="key" className="mt-4 h-11 px-6" onClick={() => setEditing("new")}>
+            Add a supplier
+          </Button>
+        </div>
+        {editor}
+      </DashboardLayout>
+    );
+  }
 
-  const handleOpenEdit = (s: Supplier) => {
-    setEditingId(s.id || s._id || null);
-    setForm({
-      supplierName: s.supplierName,
-      contactPerson: s.contactPerson || "",
-      mobileNumber: s.mobileNumber,
-      whatsAppNumber: s.whatsAppNumber || "",
-      alternateNumber: s.alternateNumber || "",
-      email: s.email || "",
-      gstNumber: s.gstNumber || "",
-      address: s.address || "",
-      city: s.city || "",
-      state: s.state || "",
-      pincode: s.pincode || "",
-      notes: s.notes || "",
-      isActive: s.isActive,
-      preferredSupplier: s.preferredSupplier
-    });
-    setDialogOpen(true);
-  };
-
-  const handleSaveSupplier = async (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-
-    if (!form.supplierName.trim()) {
-      toast.error("Supplier Name is required.");
-      return;
-    }
-    if (!form.mobileNumber.trim()) {
-      toast.error("Mobile Number is required.");
-      return;
-    }
-
-    const mobileRegex = /^\+?[0-9\s\-]{7,15}$/;
-    if (!mobileRegex.test(form.mobileNumber)) {
-      toast.error("Invalid mobile number format.");
-      return;
-    }
-
-    if (form.whatsAppNumber.trim() && !mobileRegex.test(form.whatsAppNumber)) {
-      toast.error("Invalid WhatsApp number format.");
-      return;
-    }
-
-    try {
-      setSubmitting(true);
-      const loadingToast = toast.loading(editingId ? "Updating supplier..." : "Creating supplier...");
-
-      if (editingId) {
-        await updateSupplier(editingId, form);
-        toast.success("Supplier updated successfully.", { id: loadingToast });
-      } else {
-        await createSupplier(form);
-        toast.success("Supplier created successfully.", { id: loadingToast });
-      }
-
-      await loadSuppliers();
-      setDialogOpen(false);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Save failed");
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const handleDeleteSupplier = async (id: string) => {
-    if (!confirm("Are you sure you want to delete this supplier? This will clear default supplier links on products.")) return;
-    try {
-      const loadingToast = toast.loading("Deleting supplier...");
-      await deleteSupplier(id);
-      toast.success("Supplier deleted successfully.", { id: loadingToast });
-      await loadSuppliers();
-      if (selectedSupplier && (selectedSupplier.id === id || selectedSupplier._id === id)) {
-        setHistoryOpen(false);
-      }
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Delete failed");
-    }
-  };
-
-  const handleOpenHistory = async (s: Supplier) => {
-    setSelectedSupplier(s);
-    setHistoryOpen(true);
-    setHistoryLoading(true);
-    try {
-      const data = await getSupplierHistory(s.id || s._id || "");
-      setSupplierStats(data.stats);
-      setSupplierOrders(data.orders);
-    } catch (err) {
-      toast.error("Failed to load supplier statistics");
-    } finally {
-      setHistoryLoading(false);
-    }
-  };
+  // Wider screens always show a supplier. Phones open one when tapped.
+  const chosen =
+    shop.suppliers.find((supplier) => idOf(supplier) === chosenId) ??
+    (isPhone ? undefined : rows[0]);
 
   return (
     <DashboardLayout title="Suppliers">
-      <div className="space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div className="grid grid-cols-2 lg:grid-cols-3 gap-4 flex-1">
-            <StatCard
-              label="Total suppliers"
-              value={loading ? "…" : suppliers.length}
-              icon={Truck}
-              accent="primary"
-            />
-            <StatCard
-              label="Active suppliers"
-              value={loading ? "…" : activeCount}
-              icon={Users}
-              accent="emerald"
-            />
-            <StatCard
-              label="Preferred partners"
-              value={loading ? "…" : preferredCount}
-              icon={Star}
-              accent="warning"
-              className="col-span-2 lg:col-span-1"
-            />
-          </div>
-          <Button onClick={handleOpenCreate} className="gradient-primary text-primary-foreground self-start sm:self-center shrink-0">
-            <Plus className="h-4 w-4 mr-1" /> Add Supplier
-          </Button>
-        </div>
-
-        {error && (
-          <div className="p-4 rounded-xl border border-destructive/20 bg-destructive/5 text-destructive text-sm">
-            {error}
-          </div>
-        )}
-
-        <PageSection
-          title="Supplier directory"
-         
-        >
-          <div className="mb-4 relative">
-            <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
-            <Input
-              placeholder="Search name, contact, mobile or email"
-              aria-label="Search suppliers"
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              className="pl-9"
-            />
+      <div className="grid items-start gap-6 md:grid-cols-[minmax(0,1fr)_21rem] xl:grid-cols-[minmax(0,1fr)_25rem]">
+        <div className="min-w-0">
+          <div className="flex gap-2">
+            <div className="relative flex-1">
+              <Search
+                aria-hidden
+                className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+              />
+              <Input
+                type="search"
+                aria-label="Find a supplier"
+                placeholder="Name or product"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                className="h-12 pl-10 text-base md:text-base"
+              />
+            </div>
+            <Button variant="outline" className="h-12" onClick={() => setEditing("new")}>
+              <Plus aria-hidden /> Add <span className="max-sm:sr-only">supplier</span>
+            </Button>
           </div>
 
-          {loading ? (
-            <div className="py-8 text-center text-muted-foreground">Loading supplier records…</div>
-          ) : filtered.length === 0 ? (
-            <EmptyState
-              icon={Truck}
-              title="No suppliers found"
-              description={q ? "Try adjusting your search keywords." : "Begin by registering your first supplier partner."}
-            />
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead className="border-b border-border text-muted-foreground [&_th]:whitespace-nowrap [&_th]:font-normal">
-                  <tr>
-                    <th className="text-left px-4 py-2.5 font-semibold">Supplier</th>
-                    <th className="text-left px-4 py-2.5 font-semibold hidden md:table-cell">Contact Person</th>
-                    <th className="text-left px-4 py-2.5 font-semibold">Mobile</th>
-                    <th className="text-left px-4 py-2.5 font-semibold hidden lg:table-cell">GSTIN</th>
-                    <th className="hidden px-4 py-2.5 text-center sm:table-cell">Status</th>
-                    <th className="text-right px-4 py-2.5 font-semibold">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filtered.map((s) => {
-                    const id = s.id || s._id || "";
-                    return (
-                      <tr key={id} className="border-t border-border transition-colors hover:bg-muted">
-                        <td className="px-4 py-3 font-medium">
-                          <div className="flex items-center gap-2">
-                            <span>{s.supplierName}</span>
-                            {s.preferredSupplier && (
-                              <Star className="h-3.5 w-3.5 fill-warning text-warning" aria-label="Preferred" />
-                            )}
-                          </div>
-                        </td>
-                        <td className="px-4 py-3 text-muted-foreground hidden md:table-cell">{s.contactPerson || "—"}</td>
-                        <td className="whitespace-nowrap px-4 py-3">{s.mobileNumber}</td>
-                        <td className="px-4 py-3 text-muted-foreground text-xs hidden lg:table-cell">{s.gstNumber || "—"}</td>
-                        <td className="hidden px-4 py-3 text-center sm:table-cell">
-                          <span className={`px-2 py-0.5 rounded-full text-xs font-semibold ${s.isActive ? "bg-accent-brand/10 text-accent-brand" : "bg-destructive/10 text-destructive"}`}>
-                            {s.isActive ? "Active" : "Inactive"}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3 text-right">
-                          <div className="flex justify-end items-center gap-2">
-                            <Button variant="outline" size="sm" onClick={() => handleOpenHistory(s)}>
-                              History
-                            </Button>
-                            <Button variant="ghost" size="icon" onClick={() => handleOpenEdit(s)} aria-label={`Edit ${s.supplierName}`}>
-                              <Pencil className="h-4 w-4" />
-                            </Button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+          {failed && (
+            <p role="status" className="mt-3 text-sm text-muted-foreground">
+              The connection is down. This is the last list.
+            </p>
+          )}
+
+          <ul className="mt-3">
+            <AnimatePresence initial={false} mode="popLayout">
+              {rows.map((supplier) => {
+                const id = idOf(supplier);
+                const waiting = ordersOf(id).filter(isOpen);
+                const late = waiting.some((order) => stateOf(order, book.now).late);
+                const low = lowOf(id).length;
+                const note = !supplier.isActive
+                  ? "Not used"
+                  : late
+                    ? "Order late"
+                    : low > 0
+                      ? `${low} running low`
+                      : waiting.length > 0
+                        ? waiting.length === 1
+                          ? "1 order open"
+                          : `${waiting.length} orders open`
+                        : "";
+                return (
+                  <OpenRow
+                    key={id}
+                    label={`Open ${supplier.supplierName}`}
+                    group="supplier-here"
+                    current={!isPhone && chosen !== undefined && idOf(chosen) === id}
+                    onOpen={() => setChosenId(id)}
+                  >
+                    <span className="pointer-events-none min-w-0 flex-1">
+                      <span
+                        className={cn(
+                          "block truncate font-medium",
+                          !supplier.isActive && "text-muted-foreground",
+                        )}
+                      >
+                        {supplier.supplierName}
+                      </span>
+                      <span className="block truncate text-sm text-muted-foreground">
+                        {(book.bring.get(id) ?? []).map((product) => product.name).join(", ") ||
+                          supplier.contactPerson ||
+                          "Nothing ordered yet"}
+                      </span>
+                    </span>
+                    <span
+                      className={cn(
+                        "pointer-events-none shrink-0 text-sm",
+                        supplier.isActive && (late || low > 0)
+                          ? "text-tint-foreground"
+                          : "text-muted-foreground",
+                      )}
+                    >
+                      {note}
+                    </span>
+                    <ChevronRight
+                      aria-hidden
+                      className="pointer-events-none h-4 w-4 shrink-0 text-muted-foreground"
+                    />
+                  </OpenRow>
+                );
+              })}
+            </AnimatePresence>
+          </ul>
+          {rows.length === 0 && (
+            <div className="py-10 text-center">
+              <p className="text-muted-foreground">No supplier matches “{query.trim()}”.</p>
+              <Button variant="outline" className="mt-3 h-11" onClick={() => setEditing("new")}>
+                Add “{query.trim()}”
+              </Button>
             </div>
           )}
-        </PageSection>
+        </div>
 
-        {/* Create/Edit Supplier Dialog */}
-        <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-          <DialogContent className="max-w-xl">
-            <DialogHeader>
-              <DialogTitle>{editingId ? "Edit Supplier Partner" : "Register New Supplier"}</DialogTitle>
-              <DialogDescription>Input business and contact details for the vendor.</DialogDescription>
-            </DialogHeader>
-            <form onSubmit={handleSaveSupplier} className="space-y-4">
-              <div className="grid grid-cols-2 gap-4">
-                <div className="col-span-2">
-                  <Label className="mb-2 block">Supplier Name *</Label>
-                  <Input
-                    placeholder="E.g. Laxmi Rice Traders"
-                    value={form.supplierName}
-                    onChange={(e) => setForm(c => ({ ...c, supplierName: e.target.value }))}
-                  />
-                </div>
-                <div>
-                  <Label className="mb-2 block">Contact Person</Label>
-                  <Input
-                    placeholder="E.g. Rajesh Kumar"
-                    value={form.contactPerson}
-                    onChange={(e) => setForm(c => ({ ...c, contactPerson: e.target.value }))}
-                  />
-                </div>
-                <div>
-                  <Label className="mb-2 block">GST Number</Label>
-                  <Input
-                    placeholder="E.g. 22AAAAA0000A1Z5"
-                    value={form.gstNumber}
-                    onChange={(e) => setForm(c => ({ ...c, gstNumber: e.target.value }))}
-                  />
-                </div>
-                <div>
-                  <Label className="mb-2 block">Mobile Number *</Label>
-                  <Input
-                    placeholder="E.g. 9876543210"
-                    value={form.mobileNumber}
-                    onChange={(e) => setForm(c => ({ ...c, mobileNumber: e.target.value }))}
-                  />
-                </div>
-                <div>
-                  <Label className="mb-2 block">WhatsApp Number</Label>
-                  <Input
-                    placeholder="E.g. 9876543210"
-                    value={form.whatsAppNumber}
-                    onChange={(e) => setForm(c => ({ ...c, whatsAppNumber: e.target.value }))}
-                  />
-                </div>
-                <div>
-                  <Label className="mb-2 block">Alternate Number</Label>
-                  <Input
-                    placeholder="E.g. 0674-123456"
-                    value={form.alternateNumber}
-                    onChange={(e) => setForm(c => ({ ...c, alternateNumber: e.target.value }))}
-                  />
-                </div>
-                <div className="col-span-2">
-                  <Label className="mb-2 block">Email Address</Label>
-                  <Input
-                    type="email"
-                    placeholder="E.g. orders@laxmirice.com"
-                    value={form.email}
-                    onChange={(e) => setForm(c => ({ ...c, email: e.target.value }))}
-                  />
-                </div>
-                <div className="col-span-2">
-                  <Label className="mb-2 block">Address</Label>
-                  <Input
-                    placeholder="Plot 45, Industrial Estate"
-                    value={form.address}
-                    onChange={(e) => setForm(c => ({ ...c, address: e.target.value }))}
-                  />
-                </div>
-                <div>
-                  <Label className="mb-2 block">City</Label>
-                  <Input
-                    placeholder="Bhubaneswar"
-                    value={form.city}
-                    onChange={(e) => setForm(c => ({ ...c, city: e.target.value }))}
-                  />
-                </div>
-                <div>
-                  <Label className="mb-2 block">State</Label>
-                  <Input
-                    placeholder="Odisha"
-                    value={form.state}
-                    onChange={(e) => setForm(c => ({ ...c, state: e.target.value }))}
-                  />
-                </div>
-                <div>
-                  <Label className="mb-2 block">Pincode</Label>
-                  <Input
-                    placeholder="751010"
-                    value={form.pincode}
-                    onChange={(e) => setForm(c => ({ ...c, pincode: e.target.value }))}
-                  />
-                </div>
-                <div className="flex items-center gap-6 mt-6 col-span-2 border-t pt-4">
-                  <label className="flex items-center gap-2 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={form.isActive}
-                      onChange={(e) => setForm(c => ({ ...c, isActive: e.target.checked }))}
-                    />
-                    <span className="text-sm font-medium">Active Supplier</span>
-                  </label>
-                  <label className="flex items-center gap-2 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={form.preferredSupplier}
-                      onChange={(e) => setForm(c => ({ ...c, preferredSupplier: e.target.checked }))}
-                    />
-                    <span className="text-sm font-medium flex items-center gap-1 text-warning">
-                      <Star className="h-4 w-4 fill-warning" /> Preferred Supplier
-                    </span>
-                  </label>
-                </div>
-                <div className="col-span-2">
-                  <Label className="mb-2 block">Internal Notes</Label>
-                  <Textarea
-                    placeholder="Add notes about payment terms, delivery timelines, etc."
-                    value={form.notes}
-                    onChange={(e) => setForm(c => ({ ...c, notes: e.target.value }))}
-                    rows={2}
-                  />
-                </div>
-              </div>
-              <div className="flex justify-between items-center pt-4 border-t">
-                {editingId ? (
-                  <Button type="button" variant="destructive" onClick={() => handleDeleteSupplier(editingId)}>
-                    Delete Supplier
-                  </Button>
-                ) : (
-                  <div />
-                )}
-                <div className="flex gap-2">
-                  <Button type="button" variant="outline" onClick={() => setDialogOpen(false)}>Cancel</Button>
-                  <Button type="submit" className="gradient-primary text-primary-foreground" disabled={submitting}>
-                    {submitting ? "Saving..." : editingId ? "Save Changes" : "Register"}
-                  </Button>
-                </div>
-              </div>
-            </form>
-          </DialogContent>
-        </Dialog>
-
-        {/* Supplier Profile / History Drawer */}
-        <Dialog open={historyOpen} onOpenChange={setHistoryOpen}>
-          <DialogContent className="max-w-3xl max-h-[85vh] overflow-y-auto">
-            <DialogHeader>
-              <DialogTitle>Supplier Profile & Analytics</DialogTitle>
-              <DialogDescription>
-                {selectedSupplier?.supplierName}
-              </DialogDescription>
-            </DialogHeader>
-
-            {historyLoading ? (
-              <div className="py-8 text-center text-muted-foreground">Retrieving vendor metrics…</div>
-            ) : (
-              <div className="space-y-6">
-                {/* Stats cards grid */}
-                <div className="grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-4">
-                  <StatCard
-                    label="Total POs placed"
-                    value={supplierStats?.totalOrders ?? 0}
-                    icon={FileText}
-                    accent="primary"
-                  />
-                  <StatCard
-                    label="Total purchased"
-                    value={formatCurrency(supplierStats?.totalAmountPurchased ?? 0)}
-                    icon={TrendingUp}
-                    accent="emerald"
-                  />
-                  <StatCard
-                    label="Outstanding orders"
-                    value={supplierStats?.outstandingOrders ?? 0}
-                    icon={Clock}
-                    accent="warning"
-                  />
-                  <StatCard
-                    label="Avg. delivery (Days)"
-                    value={supplierStats?.averageDeliveryTime != null ? `${supplierStats.averageDeliveryTime} d` : "—"}
-                    icon={Truck}
-                    accent="primary"
-                  />
-                </div>
-
-                {/* Communication Stats cards grid */}
-                <div className="grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-4">
-                  <StatCard
-                    label="WhatsApp sent"
-                    value={supplierStats?.whatsAppSent ?? 0}
-                    icon={MessageSquare}
-                    accent="emerald"
-                  />
-                  <StatCard
-                    label="Emails sent"
-                    value={supplierStats?.emailSent ?? 0}
-                    icon={Mail}
-                    accent="primary"
-                  />
-                  <StatCard
-                    label="Last contact"
-                    value={supplierStats?.lastContact ? new Date(supplierStats.lastContact).toLocaleDateString("en-IN") : "—"}
-                    icon={Clock}
-                    accent="warning"
-                  />
-                  <StatCard
-                    label="Avg response time"
-                    value={supplierStats?.averageResponseTime || "—"}
-                    icon={TrendingUp}
-                    accent="primary"
-                  />
-                </div>
-
-                {/* Info and Address */}
-                <div className="grid md:grid-cols-2 gap-6 bg-secondary/20 p-4 rounded-xl text-sm">
-                  <div className="space-y-2">
-                    <div className="font-semibold text-muted-foreground text-xs">Contact details</div>
-                    <div className="flex items-center gap-2"><Users className="h-4 w-4 text-muted-foreground" /> <span>{selectedSupplier?.contactPerson || "No contact person"}</span></div>
-                    <div className="flex items-center gap-2"><Phone className="h-4 w-4 text-muted-foreground" /> <span className="">{selectedSupplier?.mobileNumber}</span></div>
-                    {selectedSupplier?.email && <div className="flex items-center gap-2"><Mail className="h-4 w-4 text-muted-foreground" /> <span className="">{selectedSupplier.email}</span></div>}
-                  </div>
-                  <div className="space-y-2">
-                    <div className="font-semibold text-muted-foreground text-xs">Business registration & Address</div>
-                    {selectedSupplier?.gstNumber && <div>GSTIN: <span className="font-medium">{selectedSupplier.gstNumber}</span></div>}
-                    <div className="flex items-start gap-2">
-                      <MapPin className="h-4 w-4 text-muted-foreground mt-0.5" />
-                      <span>
-                        {selectedSupplier?.address && `${selectedSupplier.address}, `}
-                        {selectedSupplier?.city && `${selectedSupplier.city}, `}
-                        {selectedSupplier?.state && `${selectedSupplier.state} `}
-                        {selectedSupplier?.pincode && `- ${selectedSupplier.pincode}`}
-                        {!selectedSupplier?.address && "No address recorded."}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Supplied Products */}
-                <div className="space-y-2">
-                  <h4 className="font-semibold text-sm text-muted-foreground">Supplied Products Catalog</h4>
-                  {supplierStats?.productsSupplied?.length === 0 ? (
-                    <p className="text-xs text-muted-foreground">No products are recorded as supplied by this vendor.</p>
-                  ) : (
-                    <div className="flex flex-wrap gap-2">
-                      {supplierStats?.productsSupplied?.map((p: any) => (
-                        <div key={p.productId} className="px-3 py-1 bg-primary/10 border border-primary/20 text-primary text-xs rounded-full flex items-center gap-1.5 font-medium">
-                          <span>{p.productName}</span>
-                          <span className="text-muted-foreground">|</span>
-                          <span className="">Last Price: {formatCurrency(p.lastPurchasePrice)}</span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                {/* Order History list */}
-                <div className="space-y-2">
-                  <h4 className="font-semibold text-sm text-muted-foreground">Purchase Orders Ledger</h4>
-                  {supplierOrders.length === 0 ? (
-                    <p className="text-xs text-muted-foreground">No purchase orders found for this vendor.</p>
-                  ) : (
-                    <div className="border rounded-lg overflow-x-auto">
-                      <table className="w-full text-xs text-left">
-                        <thead className="bg-secondary/40 text-muted-foreground font-semibold">
-                          <tr>
-                            <th className="px-4 py-2">PO Number</th>
-                            <th className="px-4 py-2">Date</th>
-                            <th className="px-4 py-2">Items</th>
-                            <th className="px-4 py-2">Amount</th>
-                            <th className="px-4 py-2">Status</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {supplierOrders.map(o => (
-                            <tr key={o.id || o._id} className="border-t hover:bg-secondary/20">
-                              <td className="px-4 py-2 font-medium">{o.purchaseOrderNumber}</td>
-                              <td className="px-4 py-2">{o.createdAt ? new Date(o.createdAt).toLocaleDateString("en-IN") : "—"}</td>
-                              <td className="px-4 py-2">{o.items?.length || 0} items</td>
-                              <td className="px-4 py-2 font-semibold">{formatCurrency(o.totalAmount)}</td>
-                              <td className="px-4 py-2">
-                                <span className={`px-2 py-0.5 rounded text-xs font-bold ${
-                                  o.status === "Received" ? "bg-accent-brand/10 text-accent-brand" :
-                                  o.status === "Partially Received" ? "bg-cyan-500/10 text-cyan-500" :
-                                  o.status === "Confirmed" ? "bg-primary/10 text-primary" :
-                                  o.status === "Sent" ? "bg-primary/10 text-primary" :
-                                  o.status === "Cancelled" ? "bg-destructive/10 text-destructive" :
-                                  "bg-secondary text-muted-foreground"
-                                }`}>
-                                  {o.status}
-                                </span>
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
-          </DialogContent>
-        </Dialog>
+        <SidePanel
+          isPhone={isPhone}
+          label={chosen?.supplierName ?? "Supplier"}
+          id={chosen && idOf(chosen)}
+          onClose={() => setChosenId(null)}
+        >
+          {chosen && (
+            <SupplierDetail
+              key={idOf(chosen)}
+              supplier={chosen}
+              orders={ordersOf(idOf(chosen))}
+              products={book.bring.get(idOf(chosen)) ?? []}
+              low={lowOf(idOf(chosen))}
+              onOrder={() => {
+                const basket = { ...keptBasket() };
+                for (const product of lowOf(idOf(chosen))) {
+                  basket[product.id] ??= {
+                    qty: suggestedQty(product),
+                    supplierId: idOf(chosen),
+                  };
+                }
+                keepBasket(basket);
+                void navigate({ to: "/purchase-orders", search: { review: true } });
+              }}
+              onEdit={() => setEditing(chosen)}
+              onChanged={() => {
+                setChosenId(idOf(chosen));
+                void load();
+              }}
+              onDeleted={() => {
+                setChosenId(null);
+                void load();
+              }}
+            />
+          )}
+        </SidePanel>
       </div>
+      {editor}
     </DashboardLayout>
   );
 }

@@ -15,7 +15,6 @@ import {
   Menu,
   Moon,
   Package,
-  Plus,
   Receipt,
   RotateCcw,
   Settings,
@@ -334,8 +333,10 @@ export function DashboardLayout({
                 {!isActive("/billing") && (
                   <Button asChild className="mr-1 px-3">
                     <Link to="/billing" id="tour-new-invoice">
-                      <Plus aria-hidden />
-                      New bill
+                      <Receipt aria-hidden />
+                      <span className={title && title.length > 12 ? "max-sm:sr-only" : undefined}>
+                        New bill
+                      </span>
                     </Link>
                   </Button>
                 )}

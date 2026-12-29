@@ -1,15 +1,16 @@
 import { Link } from "@tanstack/react-router";
 import { motion } from "framer-motion";
-import { Check, Loader2, MessageCircle } from "lucide-react";
+import { Loader2, Plus } from "lucide-react";
 import { useRef, useState } from "react";
+import { PickDialog } from "@/components/kit/PickDialog";
 import { Popup } from "@/components/kit/Popup";
 import { Stepper } from "@/components/kit/Stepper";
 import { Ticker } from "@/components/kit/Ticker";
+import { SendOrder } from "@/components/orders/SendOrder";
 import { Button } from "@/components/ui/button";
 import {
   createPurchaseOrders,
   getPurchaseOrders,
-  markPurchaseOrderSent,
   type Product,
   type PurchaseOrder,
   type Supplier,
@@ -17,19 +18,18 @@ import {
 import { invalidateCache } from "@/lib/apiCache";
 import { formatCurrency } from "@/lib/currency";
 import { errorText, noReply } from "@/lib/error-text";
-import { openWhatsApp } from "@/lib/invoice";
 import {
   findSaved,
   groupBySupplier,
   idOf,
-  orderMessage,
+  suggestedQty,
   type Basket,
   type SupplierOrder,
 } from "@/lib/reorder";
 
 const MOST = 9999;
 
-type Placed = SupplierOrder & { id: string; number: string; step: "saved" | "opened" | "sent" };
+type Placed = SupplierOrder & { id: string; number: string };
 
 const freshOrders = () => {
   invalidateCache("purchaseOrders");
@@ -42,6 +42,7 @@ export function OrderReview({
   products,
   suppliers,
   knownOrders,
+  low,
   shopName,
   onBasket,
   onPlaced,
@@ -52,6 +53,8 @@ export function OrderReview({
   suppliers: Supplier[];
   /** Orders that existed when this opened. */
   knownOrders: PurchaseOrder[];
+  /** Products worth ordering now, offered when the order is still empty. */
+  low: Product[];
   shopName: string;
   onBasket: (update: (basket: Basket) => Basket) => void;
   onPlaced: () => void;
@@ -60,7 +63,7 @@ export function OrderReview({
   const [placed, setPlaced] = useState<Placed[]>([]);
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const [sendProblem, setSendProblem] = useState<string | null>(null);
+  const [picking, setPicking] = useState(false);
   const known = useRef(new Set(knownOrders.map(idOf)));
   const unsure = useRef(new Set<string>()); // suppliers whose last attempt got no reply
   const busy = useRef(false);
@@ -102,7 +105,7 @@ export function OrderReview({
         known.current.add(idOf(saved));
         setPlaced((current) => [
           ...current,
-          { ...order, id: idOf(saved), number: saved.purchaseOrderNumber, step: "saved" },
+          { ...order, id: idOf(saved), number: saved.purchaseOrderNumber },
         ]);
         onBasket((current) => {
           const rest = { ...current };
@@ -123,38 +126,6 @@ export function OrderReview({
     }
   };
 
-  const setStep = (id: string, step: Placed["step"]) =>
-    setPlaced((current) => current.map((item) => (item.id === id ? { ...item, step } : item)));
-
-  const send = (order: Placed) => {
-    setSendProblem(null);
-    try {
-      openWhatsApp(
-        order.supplier.whatsAppNumber || order.supplier.mobileNumber || "",
-        orderMessage(
-          { number: order.number, contact: order.supplier.contactPerson, lines: order.lines },
-          shopName,
-        ),
-      );
-      setStep(order.id, "opened");
-    } catch {
-      setSendProblem(
-        `${order.supplier.supplierName} has no mobile number saved. Add it on the Suppliers page.`,
-      );
-    }
-  };
-
-  const markSent = async (order: Placed) => {
-    setSendProblem(null);
-    try {
-      await markPurchaseOrderSent(order.id, { channel: "whatsapp" });
-      setStep(order.id, "sent");
-      onPlaced();
-    } catch (error) {
-      setSendProblem(errorText(error, "Not marked as sent yet. Try again."));
-    }
-  };
-
   const changeQty = (productId: string, qty: number) =>
     onBasket((current) => {
       if (qty > 0) return { ...current, [productId]: { ...current[productId], qty } };
@@ -162,7 +133,18 @@ export function OrderReview({
       return rest;
     });
 
+  const add = (added: Product[]) =>
+    onBasket((current) => ({
+      ...current,
+      ...Object.fromEntries(
+        added
+          .filter((product) => !current[product.id])
+          .map((product) => [product.id, { qty: suggestedQty(product) }]),
+      ),
+    }));
+
   const finished = orders.length === 0 && missing.length === 0;
+  const empty = finished && placed.length === 0;
 
   return (
     <Popup title={finished && placed.length > 0 ? "Order saved" : "Your order"} onClose={onClose}>
@@ -186,39 +168,19 @@ export function OrderReview({
               </div>
               <span className="font-semibold">{formatCurrency(order.total)}</span>
             </div>
-            <div className="mt-3" role="status">
-              {order.step === "saved" && (
-                <Button variant="key" className="h-12 w-full" onClick={() => send(order)}>
-                  <MessageCircle aria-hidden /> Send on WhatsApp
-                </Button>
-              )}
-              {order.step === "opened" && (
-                <>
-                  <p className="text-sm">Did you press send in WhatsApp?</p>
-                  <div className="mt-2 grid grid-cols-2 gap-2">
-                    <Button variant="outline" className="h-11" onClick={() => send(order)}>
-                      Open it again
-                    </Button>
-                    <Button className="h-11" onClick={() => void markSent(order)}>
-                      Yes, sent
-                    </Button>
-                  </div>
-                </>
-              )}
-              {order.step === "sent" && (
-                <p className="flex items-center gap-1.5 text-sm font-medium">
-                  <Check className="h-4 w-4" aria-hidden /> Sent
-                </p>
-              )}
+            <div className="mt-3">
+              <SendOrder
+                id={order.id}
+                number={order.number}
+                supplier={order.supplier}
+                supplierName={order.supplier.supplierName}
+                lines={order.lines}
+                shopName={shopName}
+                onSent={onPlaced}
+              />
             </div>
           </motion.section>
         ))}
-        {sendProblem && (
-          <p role="alert" className="text-sm font-medium text-destructive">
-            {sendProblem}
-          </p>
-        )}
-
         {missing.length > 0 && (
           <section aria-label="No supplier yet" className="rounded-xl bg-tint p-4">
             <h3 className="font-semibold text-tint-foreground">Who supplies these?</h3>
@@ -295,6 +257,27 @@ export function OrderReview({
           </section>
         ))}
 
+        {empty && (
+          <p className="text-muted-foreground">
+            Add what you need. You get one order for each supplier.
+          </p>
+        )}
+        {empty && low.length > 0 && (
+          <Button variant="key" className="h-12 w-full text-base" onClick={() => add(low)}>
+            Add {low.length === 1 ? low[0].name : `the ${low.length} that are running low`}
+          </Button>
+        )}
+        {(empty || !finished) && (
+          <Button
+            variant="outline"
+            className="h-11 w-full"
+            disabled={saving}
+            onClick={() => setPicking(true)}
+          >
+            <Plus aria-hidden /> Add {empty ? "a product" : "another product"}
+          </Button>
+        )}
+
         {problem && (
           <p role="alert" className="text-sm font-medium text-destructive">
             {problem}
@@ -315,13 +298,32 @@ export function OrderReview({
                 : `Save ${orders.length === 1 ? "order" : `${orders.length} orders`}, ${formatCurrency(total)}`}
           </Button>
         ) : (
-          finished && (
+          finished &&
+          placed.length > 0 && (
             <Button variant="outline" className="h-11 w-full" onClick={onClose}>
               Done
             </Button>
           )
         )}
       </div>
+      {picking && (
+        <PickDialog
+          open
+          title="Which product?"
+          options={products
+            .filter((product) => !basket[product.id])
+            .map((product) => ({
+              id: product.id,
+              name: product.name,
+              detail: `${product.stock} left`,
+            }))}
+          onPick={(id) => {
+            setPicking(false);
+            add(products.filter((product) => product.id === id));
+          }}
+          onClose={() => setPicking(false)}
+        />
+      )}
     </Popup>
   );
 }

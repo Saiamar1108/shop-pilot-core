@@ -85,6 +85,10 @@ export function onOrder(orders: PurchaseOrder[]) {
   return waiting;
 }
 
+/** Many suppliers use one number for calls and WhatsApp. */
+export const whatsAppOf = (supplier?: Supplier) =>
+  supplier?.whatsAppNumber || supplier?.mobileNumber || "";
+
 export function orderMessage(
   order: { number: string; contact?: string; lines: Array<{ name: string; qty: number }> },
   shopName: string,

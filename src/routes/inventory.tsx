@@ -3,16 +3,17 @@ import { AnimatePresence, motion } from "framer-motion";
 import { Check, ChevronRight, Plus, Search } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { DashboardLayout } from "@/components/DashboardLayout";
-import { OrderReview } from "@/components/inventory/OrderReview";
 import { ProductDetail } from "@/components/inventory/ProductDetail";
 import { ProductDialog } from "@/components/inventory/ProductDialog";
 import { OpenRow } from "@/components/kit/OpenRow";
 import { Segmented } from "@/components/kit/Segmented";
 import { SidePanel } from "@/components/kit/SidePanel";
 import { Ticker } from "@/components/kit/Ticker";
+import { OrderReview } from "@/components/orders/OrderReview";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useBasket } from "@/hooks/use-basket";
 import { useIsMobile } from "@/hooks/use-mobile";
 import {
   getInvoices,
@@ -31,15 +32,7 @@ import { requireAuth } from "@/lib/auth-guard";
 import { formatCurrency } from "@/lib/currency";
 import { daysLeft, runningLow, soldLately } from "@/lib/day-book";
 import { getDaysUntilExpiry } from "@/lib/inventory";
-import {
-  groupBySupplier,
-  keepBasket,
-  keptBasket,
-  onOrder,
-  suggestedQty,
-  supplierFor,
-  type Basket,
-} from "@/lib/reorder";
+import { groupBySupplier, onOrder, suggestedQty, supplierFor } from "@/lib/reorder";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/inventory")({
@@ -82,10 +75,8 @@ function InventoryPage() {
   const [limit, setLimit] = useState(PAGE_SIZE);
   const [chosenId, setChosenId] = useState<string | null>(null);
   const [editing, setEditing] = useState<Product | "new" | null>(null);
-  const [basket, setBasket] = useState<Basket>(keptBasket);
+  const [basket, setBasket] = useBasket();
   const [reviewing, setReviewing] = useState(false);
-
-  useEffect(() => keepBasket(basket), [basket]);
 
   const load = useCallback(async () => {
     try {
@@ -518,6 +509,9 @@ function InventoryPage() {
           products={shop.products}
           suppliers={shop.suppliers}
           knownOrders={shop.orders}
+          low={waiting.flatMap(
+            (item) => shop.products.find((product) => product.id === item.productId) ?? [],
+          )}
           shopName={shop.business.storeName || "our shop"}
           onBasket={setBasket}
           onPlaced={() => void load()}

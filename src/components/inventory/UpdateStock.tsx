@@ -25,6 +25,9 @@ export function UpdateStock({
   const [mode, setMode] = useState<StockMode>("add");
   const [amount, setAmount] = useState("");
   const [saving, setSaving] = useState(false);
+  // No reply came, so the change may be saved. A retry must repeat exactly that change.
+  const [unsure, setUnsure] = useState(false);
+  const locked = saving || unsure;
   const [problem, setProblem] = useState<string | null>(null);
   const attempt = useRef<StockAttempt | undefined>(undefined);
   const busy = useRef(false);
@@ -46,6 +49,7 @@ export function UpdateStock({
       onSaved();
       onClose();
     } catch (error) {
+      setUnsure(noReply(error));
       setProblem(
         noReply(error)
           ? "No reply from the server. Try again. It will not be counted twice."
@@ -75,7 +79,7 @@ export function UpdateStock({
         label="What changed"
         options={MODES}
         value={mode}
-        onChange={(next) => !saving && change(() => setMode(next))}
+        onChange={(next) => !locked && change(() => setMode(next))}
       />
       <div>
         <label htmlFor="stock-amount" className="text-sm font-medium">
@@ -88,7 +92,7 @@ export function UpdateStock({
           inputMode="numeric"
           min="0"
           value={amount}
-          readOnly={saving}
+          readOnly={locked}
           aria-invalid={Boolean(problem)}
           aria-describedby={problem ? "stock-problem" : undefined}
           onChange={(event) => change(() => setAmount(event.target.value))}
@@ -110,13 +114,16 @@ export function UpdateStock({
           variant="ghost"
           className="h-12 px-4"
           disabled={saving}
-          onClick={onClose}
+          onClick={() => {
+            if (unsure) onSaved();
+            onClose();
+          }}
         >
           Cancel
         </Button>
         <Button type="submit" className="h-12 text-base font-semibold" disabled={saving}>
           {saving && <Loader2 className="animate-spin" aria-hidden />}
-          {saving ? "Saving…" : "Save stock"}
+          {saving ? "Saving…" : unsure ? "Try again" : "Save stock"}
         </Button>
       </div>
     </motion.form>
