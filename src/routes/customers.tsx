@@ -1,15 +1,16 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence } from "framer-motion";
 import { ChevronRight, Plus, Search } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { CustomerDetail } from "@/components/customers/CustomerDetail";
 import { DashboardLayout } from "@/components/DashboardLayout";
 import { CustomerDialog } from "@/components/kit/CustomerDialog";
+import { OpenRow } from "@/components/kit/OpenRow";
 import { RemindButton } from "@/components/kit/RemindButton";
 import { Segmented } from "@/components/kit/Segmented";
+import { SidePanel } from "@/components/kit/SidePanel";
 import { Ticker } from "@/components/kit/Ticker";
 import { Button } from "@/components/ui/button";
-import { Drawer, DrawerContent, DrawerTitle } from "@/components/ui/drawer";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -47,7 +48,6 @@ type Shop = {
 type View = "owing" | "all";
 
 const PAGE_SIZE = 30;
-const spring = { type: "spring", stiffness: 480, damping: 42 } as const;
 
 const owedFor = (days: number) =>
   days === 0 ? "Since today" : days === 1 ? "For 1 day" : `For ${days} days`;
@@ -283,31 +283,14 @@ function CustomersPage() {
               {rows.slice(0, limit).map((customer) => {
                 const debt = book.debtOf.get(customer.id);
                 const last = book.lastBill.get(customer.id);
-                const current = !isPhone && chosen?.id === customer.id;
                 return (
-                  <motion.li
+                  <OpenRow
                     key={customer.id}
-                    layout="position"
-                    exit={{ opacity: 0, x: 24, transition: { duration: 0.15 } }}
-                    transition={spring}
-                    className="relative isolate flex min-h-16 items-center gap-3 border-b border-border px-3 py-2 max-md:-mx-4 max-md:px-4"
+                    label={`Open ${customer.name}`}
+                    group="customer-here"
+                    current={!isPhone && chosen?.id === customer.id}
+                    onOpen={() => choose(customer.id)}
                   >
-                    {current && (
-                      <motion.span
-                        layoutId="customer-here"
-                        aria-hidden
-                        className="absolute inset-0 -z-10 rounded-lg bg-accent"
-                        transition={spring}
-                      />
-                    )}
-                    {/* The whole row opens the customer. The buttons sit above it. */}
-                    <button
-                      type="button"
-                      aria-label={`Open ${customer.name}`}
-                      aria-pressed={current}
-                      onClick={() => choose(customer.id)}
-                      className="absolute inset-0 rounded-lg transition-colors hover:bg-foreground/[0.03] active:bg-foreground/[0.06]"
-                    />
                     <span className="pointer-events-none min-w-0 flex-1">
                       <span className="block truncate font-medium">{customer.name}</span>
                       <span className="block truncate text-sm text-muted-foreground">
@@ -339,7 +322,7 @@ function CustomersPage() {
                         className="pointer-events-none h-4 w-4 shrink-0 text-muted-foreground"
                       />
                     )}
-                  </motion.li>
+                  </OpenRow>
                 );
               })}
             </AnimatePresence>
@@ -367,35 +350,15 @@ function CustomersPage() {
           )}
         </div>
 
-        {!isPhone && detail && (
-          <aside
-            aria-label="Customer"
-            className="glass-card sticky top-20 max-h-[calc(100dvh-6rem)] overflow-y-auto rounded-xl p-5"
-          >
-            <motion.div
-              key={chosen.id}
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.16, ease: "easeOut" }}
-            >
-              {detail}
-            </motion.div>
-          </aside>
-        )}
-      </div>
-
-      {isPhone && (
-        <Drawer
-          open={Boolean(chosen)}
-          onOpenChange={(open) => !open && setChosenId(null)}
-          shouldScaleBackground={false}
+        <SidePanel
+          isPhone={isPhone}
+          label={chosen?.name ?? "Customer"}
+          id={chosen?.id}
+          onClose={() => setChosenId(null)}
         >
-          <DrawerContent className="max-h-[92dvh] rounded-t-2xl" aria-describedby={undefined}>
-            <DrawerTitle className="sr-only">{chosen?.name ?? "Customer"}</DrawerTitle>
-            <div className="overflow-y-auto px-4 pb-8 pt-4">{detail}</div>
-          </DrawerContent>
-        </Drawer>
-      )}
+          {detail}
+        </SidePanel>
+      </div>
       {editor}
     </DashboardLayout>
   );

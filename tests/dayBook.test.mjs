@@ -226,3 +226,19 @@ test("old and new part payments on one bill both count only the new money", () =
     .map((payment) => payment.amount);
   assert.deepEqual(amounts, [300, 200, 100, 400]);
 });
+
+test("a product already on order is not suggested for ordering again", () => {
+  const shop = {
+    invoices: [],
+    products: [
+      { id: "eggs", name: "Eggs", stock: 0, minStock: 10 },
+      { id: "milk", name: "Milk", stock: 0, minStock: 10 },
+    ],
+    now,
+    remindedToday: new Set(),
+  };
+  const names = (onOrder) =>
+    book.nextSteps({ ...shop, onOrder }).map((step) => step.name ?? step.kind);
+  assert.deepEqual(names(new Set(["eggs"])), ["Milk"]);
+  assert.deepEqual(names(new Set(["eggs", "milk"])), ["bill"]);
+});

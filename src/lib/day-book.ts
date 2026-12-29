@@ -95,7 +95,8 @@ export function whoOwes(invoices: Invoice[], now: Date): Debt[] {
   return [...debts.values()].sort((a, b) => b.amount - a.amount);
 }
 
-export function runningLow(products: Product[], invoices: Invoice[], now: Date): LowItem[] {
+/** How many of each product sold in the last two weeks. */
+export function soldLately(invoices: Invoice[], now: Date) {
   const since = now.getTime() - SALES_WINDOW_DAYS * DAY_MS;
   const sold = new Map<string, number>();
   for (const invoice of invoices) {
@@ -105,19 +106,27 @@ export function runningLow(products: Product[], invoices: Invoice[], now: Date):
     }
   }
 
+  return sold;
+}
+
+/** Days of stock left at the recent pace. Null when it sells too rarely to say. */
+export function daysLeft(stock: number, recentlySold: number) {
+  if (stock <= 0) return 0;
+  if (recentlySold < 3) return null;
+  return Math.max(1, Math.round(stock / (recentlySold / SALES_WINDOW_DAYS)));
+}
+
+export function runningLow(products: Product[], invoices: Invoice[], now: Date): LowItem[] {
+  const sold = soldLately(invoices, now);
   const soonest = (item: LowItem) => item.daysLeft ?? Number.MAX_SAFE_INTEGER;
   return products
     .filter((product) => product.stock <= (product.minStock ?? 10))
-    .map((product) => {
-      const recent = sold.get(product.id) ?? 0;
-      const daysLeft =
-        product.stock <= 0
-          ? 0
-          : recent >= 3
-            ? Math.max(1, Math.round(product.stock / (recent / SALES_WINDOW_DAYS)))
-            : null;
-      return { productId: product.id, name: product.name, stock: product.stock, daysLeft };
-    })
+    .map((product) => ({
+      productId: product.id,
+      name: product.name,
+      stock: product.stock,
+      daysLeft: daysLeft(product.stock, sold.get(product.id) ?? 0),
+    }))
     .sort((a, b) => soonest(a) - soonest(b) || a.stock - b.stock);
 }
 
@@ -127,11 +136,14 @@ export function nextSteps({
   products,
   now,
   remindedToday,
+  onOrder,
 }: {
   invoices: Invoice[];
   products: Product[];
   now: Date;
   remindedToday: Set<string>;
+  /** Products that are ordered and on their way. */
+  onOrder?: Set<string>;
 }): NextStep[] {
   const debts = whoOwes(invoices, now).filter((debt) => !remindedToday.has(debt.customerId));
   const remind = (debt: Debt): NextStep => ({
@@ -142,7 +154,9 @@ export function nextSteps({
     days: debt.days,
   });
   const low = runningLow(products, invoices, now);
-  const urgent = low.filter((item) => item.daysLeft !== null && item.daysLeft <= 3);
+  const urgent = low.filter(
+    (item) => item.daysLeft !== null && item.daysLeft <= 3 && !onOrder?.has(item.productId),
+  );
 
   const steps: NextStep[] = [
     ...debts.filter((debt) => debt.days >= OVERDUE_DAYS).map(remind),

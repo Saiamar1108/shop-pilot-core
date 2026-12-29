@@ -1,4 +1,5 @@
 import { QueryClient } from "@tanstack/react-query";
+import { keepBasket } from "@/lib/reorder";
 import { forgetChanges } from "@/lib/shop-changes";
 
 // Global QueryClient instance shared across the application
@@ -74,6 +75,7 @@ let cacheSession = 0;
 export function clearCache() {
   cacheSession += 1;
   forgetChanges();
+  keepBasket({});
   queryClient.clear();
   Object.keys(inFlightBackgroundFetches).forEach((key) => {
     inFlightBackgroundFetches[key] = null;
@@ -84,7 +86,7 @@ export function clearCache() {
 export async function cachedFetch<T>(
   baseKey: string,
   fetchFn: () => Promise<T>,
-  params?: any
+  params?: any,
 ): Promise<T> {
   const settings = CACHE_SETTINGS[baseKey as keyof typeof CACHE_SETTINGS] || {
     staleTime: 0,

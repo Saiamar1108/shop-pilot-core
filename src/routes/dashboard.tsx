@@ -14,11 +14,13 @@ import {
   getCustomers,
   getInvoices,
   getProducts,
+  getPurchaseOrders,
   getSettings,
   type BusinessProfile,
   type Customer,
   type Invoice,
   type Product,
+  type PurchaseOrder,
 } from "@/lib/api";
 import { subscribeToCache } from "@/lib/apiCache";
 import { requireAuth } from "@/lib/auth-guard";
@@ -32,6 +34,7 @@ import {
   whoOwes,
   type NextStep,
 } from "@/lib/day-book";
+import { onOrder } from "@/lib/reorder";
 import { takeChanges } from "@/lib/shop-changes";
 import { cn } from "@/lib/utils";
 
@@ -47,6 +50,7 @@ type Shop = {
   products: Product[];
   customers: Customer[];
   business: BusinessProfile;
+  orders: PurchaseOrder[];
 };
 
 const WEEK = 7;
@@ -98,13 +102,15 @@ function OverviewPage() {
 
   const load = useCallback(async () => {
     try {
-      const [invoices, products, customers, settings] = await Promise.all([
+      const [invoices, products, customers, settings, orders] = await Promise.all([
         getInvoices(),
         getProducts(),
         getCustomers(),
         getSettings(),
+        // Only decides whether to suggest ordering, so the page can do without it.
+        getPurchaseOrders().catch(() => []),
       ]);
-      setShop({ invoices, products, customers, business: settings.business });
+      setShop({ invoices, products, customers, business: settings.business, orders });
       setFailed(false);
     } catch {
       setFailed(true);
@@ -127,7 +133,12 @@ function OverviewPage() {
       payments: paymentsOn(shop.invoices, now),
       debts: whoOwes(shop.invoices, now),
       low: runningLow(shop.products, shop.invoices, now),
-      steps: nextSteps({ ...shop, now, remindedToday: reminded }),
+      steps: nextSteps({
+        ...shop,
+        now,
+        remindedToday: reminded,
+        onOrder: new Set(onOrder(shop.orders).keys()),
+      }),
     };
   }, [shop, reminded]);
 
@@ -141,7 +152,9 @@ function OverviewPage() {
   const run = (step: NextStep) => {
     setNotice(null);
     if (step.kind === "remind") remind(step.customerId);
-    else void navigate({ to: step.kind === "bill" ? "/billing" : "/purchase-orders" });
+    else if (step.kind === "restock") {
+      void navigate({ to: "/inventory", search: { reorder: step.productId } });
+    } else void navigate({ to: "/billing" });
   };
 
   if (!day) {

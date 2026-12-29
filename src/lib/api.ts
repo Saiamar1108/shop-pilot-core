@@ -858,7 +858,9 @@ export async function getPurchaseOrderById(id: string) {
 }
 
 export async function createPurchaseOrders(payload: { items: any[]; notes?: string; expectedDeliveryDate?: string }) {
-  const response = await api.post<ApiResponse<PurchaseOrder[]>>("/purchase-orders", payload);
+  const response = await api.post<ApiResponse<PurchaseOrder[]>>("/purchase-orders", payload, {
+    timeout: SAVE_TIMEOUT,
+  });
   invalidateCache("purchaseOrders");
   invalidateCache("analytics");
   return unwrap(response);
