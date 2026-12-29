@@ -25,6 +25,7 @@ export function QuantityControl({
         className="h-9 w-9 shrink-0"
         onClick={() => onChange(Math.max(min, boundedValue - 1))}
         disabled={boundedValue <= min}
+        aria-label="One less"
       >
         <Minus className="h-3.5 w-3.5" />
       </Button>
@@ -32,12 +33,13 @@ export function QuantityControl({
         type="number"
         min={min}
         max={max}
+        aria-label="Quantity"
         value={boundedValue}
         onChange={(e) => {
           const next = Math.max(min, +e.target.value || min);
           onChange(max != null ? Math.min(max, next) : next);
         }}
-        className="w-16 text-center bg-background"
+        className="w-16 bg-card text-center"
       />
       <Button
         type="button"
@@ -46,6 +48,7 @@ export function QuantityControl({
         className="h-9 w-9 shrink-0"
         onClick={() => onChange(max != null ? Math.min(max, boundedValue + 1) : boundedValue + 1)}
         disabled={!canIncrease}
+        aria-label="One more"
       >
         <Plus className="h-3.5 w-3.5" />
       </Button>

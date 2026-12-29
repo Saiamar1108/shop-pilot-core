@@ -250,19 +250,19 @@ function SuppliersPage() {
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div className="grid grid-cols-2 lg:grid-cols-3 gap-4 flex-1">
             <StatCard
-              label="Total Suppliers"
+              label="Total suppliers"
               value={loading ? "…" : suppliers.length}
               icon={Truck}
               accent="primary"
             />
             <StatCard
-              label="Active Suppliers"
+              label="Active suppliers"
               value={loading ? "…" : activeCount}
               icon={Users}
               accent="emerald"
             />
             <StatCard
-              label="Preferred Partners"
+              label="Preferred partners"
               value={loading ? "…" : preferredCount}
               icon={Star}
               accent="warning"
@@ -281,13 +281,14 @@ function SuppliersPage() {
         )}
 
         <PageSection
-          title="Supplier Directory"
-          description="Manage supplier database and transaction performance metrics"
+          title="Supplier directory"
+         
         >
           <div className="mb-4 relative">
             <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
             <Input
-              placeholder="Search by name, contact person, mobile number or email..."
+              placeholder="Search name, contact, mobile or email"
+              aria-label="Search suppliers"
               value={q}
               onChange={(e) => setQ(e.target.value)}
               className="pl-9"
@@ -305,43 +306,43 @@ function SuppliersPage() {
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
-                <thead className="bg-secondary/50 text-xs uppercase tracking-wider text-muted-foreground">
+                <thead className="border-b border-border text-muted-foreground [&_th]:whitespace-nowrap [&_th]:font-normal">
                   <tr>
-                    <th className="text-left px-5 py-3 font-semibold">Supplier</th>
-                    <th className="text-left px-5 py-3 font-semibold hidden md:table-cell">Contact Person</th>
-                    <th className="text-left px-5 py-3 font-semibold">Mobile</th>
-                    <th className="text-left px-5 py-3 font-semibold hidden lg:table-cell">GSTIN</th>
-                    <th className="text-center px-5 py-3 font-semibold">Status</th>
-                    <th className="text-right px-5 py-3 font-semibold">Actions</th>
+                    <th className="text-left px-4 py-2.5 font-semibold">Supplier</th>
+                    <th className="text-left px-4 py-2.5 font-semibold hidden md:table-cell">Contact Person</th>
+                    <th className="text-left px-4 py-2.5 font-semibold">Mobile</th>
+                    <th className="text-left px-4 py-2.5 font-semibold hidden lg:table-cell">GSTIN</th>
+                    <th className="hidden px-4 py-2.5 text-center sm:table-cell">Status</th>
+                    <th className="text-right px-4 py-2.5 font-semibold">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
                   {filtered.map((s) => {
                     const id = s.id || s._id || "";
                     return (
-                      <tr key={id} className="border-t border-border hover:bg-secondary/40 transition">
-                        <td className="px-5 py-4 font-medium">
+                      <tr key={id} className="border-t border-border transition-colors hover:bg-muted">
+                        <td className="px-4 py-3 font-medium">
                           <div className="flex items-center gap-2">
                             <span>{s.supplierName}</span>
                             {s.preferredSupplier && (
-                              <Star className="h-3.5 w-3.5 text-warning fill-warning" />
+                              <Star className="h-3.5 w-3.5 fill-warning text-warning" aria-label="Preferred" />
                             )}
                           </div>
                         </td>
-                        <td className="px-5 py-4 text-muted-foreground hidden md:table-cell">{s.contactPerson || "—"}</td>
-                        <td className="px-5 py-4 font-mono text-xs">{s.mobileNumber}</td>
-                        <td className="px-5 py-4 text-muted-foreground font-mono text-xs hidden lg:table-cell">{s.gstNumber || "—"}</td>
-                        <td className="px-5 py-4 text-center">
-                          <span className={`px-2 py-0.5 rounded-full text-xs font-semibold ${s.isActive ? "bg-emerald-500/10 text-emerald-500" : "bg-destructive/10 text-destructive"}`}>
+                        <td className="px-4 py-3 text-muted-foreground hidden md:table-cell">{s.contactPerson || "—"}</td>
+                        <td className="whitespace-nowrap px-4 py-3">{s.mobileNumber}</td>
+                        <td className="px-4 py-3 text-muted-foreground text-xs hidden lg:table-cell">{s.gstNumber || "—"}</td>
+                        <td className="hidden px-4 py-3 text-center sm:table-cell">
+                          <span className={`px-2 py-0.5 rounded-full text-xs font-semibold ${s.isActive ? "bg-accent-brand/10 text-accent-brand" : "bg-destructive/10 text-destructive"}`}>
                             {s.isActive ? "Active" : "Inactive"}
                           </span>
                         </td>
-                        <td className="px-5 py-4 text-right">
+                        <td className="px-4 py-3 text-right">
                           <div className="flex justify-end items-center gap-2">
                             <Button variant="outline" size="sm" onClick={() => handleOpenHistory(s)}>
-                              Stats <ChevronRight className="h-3 w-3 ml-0.5" />
+                              History
                             </Button>
-                            <Button variant="ghost" size="icon" onClick={() => handleOpenEdit(s)} className="h-8 w-8 text-muted-foreground">
+                            <Button variant="ghost" size="icon" onClick={() => handleOpenEdit(s)} aria-label={`Edit ${s.supplierName}`}>
                               <Pencil className="h-4 w-4" />
                             </Button>
                           </div>
@@ -517,27 +518,27 @@ function SuppliersPage() {
             ) : (
               <div className="space-y-6">
                 {/* Stats cards grid */}
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                <div className="grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-4">
                   <StatCard
-                    label="Total POs Placed"
+                    label="Total POs placed"
                     value={supplierStats?.totalOrders ?? 0}
                     icon={FileText}
                     accent="primary"
                   />
                   <StatCard
-                    label="Total Purchased"
+                    label="Total purchased"
                     value={formatCurrency(supplierStats?.totalAmountPurchased ?? 0)}
                     icon={TrendingUp}
                     accent="emerald"
                   />
                   <StatCard
-                    label="Outstanding Orders"
+                    label="Outstanding orders"
                     value={supplierStats?.outstandingOrders ?? 0}
                     icon={Clock}
                     accent="warning"
                   />
                   <StatCard
-                    label="Avg. Delivery (Days)"
+                    label="Avg. delivery (Days)"
                     value={supplierStats?.averageDeliveryTime != null ? `${supplierStats.averageDeliveryTime} d` : "—"}
                     icon={Truck}
                     accent="primary"
@@ -545,27 +546,27 @@ function SuppliersPage() {
                 </div>
 
                 {/* Communication Stats cards grid */}
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                <div className="grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-4">
                   <StatCard
-                    label="WhatsApp Sent"
+                    label="WhatsApp sent"
                     value={supplierStats?.whatsAppSent ?? 0}
                     icon={MessageSquare}
                     accent="emerald"
                   />
                   <StatCard
-                    label="Emails Sent"
+                    label="Emails sent"
                     value={supplierStats?.emailSent ?? 0}
                     icon={Mail}
                     accent="primary"
                   />
                   <StatCard
-                    label="Last Contact"
+                    label="Last contact"
                     value={supplierStats?.lastContact ? new Date(supplierStats.lastContact).toLocaleDateString("en-IN") : "—"}
                     icon={Clock}
                     accent="warning"
                   />
                   <StatCard
-                    label="Avg Response Time"
+                    label="Avg response time"
                     value={supplierStats?.averageResponseTime || "—"}
                     icon={TrendingUp}
                     accent="primary"
@@ -575,14 +576,14 @@ function SuppliersPage() {
                 {/* Info and Address */}
                 <div className="grid md:grid-cols-2 gap-6 bg-secondary/20 p-4 rounded-xl text-sm">
                   <div className="space-y-2">
-                    <div className="font-semibold text-muted-foreground uppercase text-xs tracking-wider">Contact details</div>
+                    <div className="font-semibold text-muted-foreground text-xs">Contact details</div>
                     <div className="flex items-center gap-2"><Users className="h-4 w-4 text-muted-foreground" /> <span>{selectedSupplier?.contactPerson || "No contact person"}</span></div>
-                    <div className="flex items-center gap-2"><Phone className="h-4 w-4 text-muted-foreground" /> <span className="font-mono">{selectedSupplier?.mobileNumber}</span></div>
-                    {selectedSupplier?.email && <div className="flex items-center gap-2"><Mail className="h-4 w-4 text-muted-foreground" /> <span className="font-mono">{selectedSupplier.email}</span></div>}
+                    <div className="flex items-center gap-2"><Phone className="h-4 w-4 text-muted-foreground" /> <span className="">{selectedSupplier?.mobileNumber}</span></div>
+                    {selectedSupplier?.email && <div className="flex items-center gap-2"><Mail className="h-4 w-4 text-muted-foreground" /> <span className="">{selectedSupplier.email}</span></div>}
                   </div>
                   <div className="space-y-2">
-                    <div className="font-semibold text-muted-foreground uppercase text-xs tracking-wider">Business registration & Address</div>
-                    {selectedSupplier?.gstNumber && <div>GSTIN: <span className="font-mono font-medium">{selectedSupplier.gstNumber}</span></div>}
+                    <div className="font-semibold text-muted-foreground text-xs">Business registration & Address</div>
+                    {selectedSupplier?.gstNumber && <div>GSTIN: <span className="font-medium">{selectedSupplier.gstNumber}</span></div>}
                     <div className="flex items-start gap-2">
                       <MapPin className="h-4 w-4 text-muted-foreground mt-0.5" />
                       <span>
@@ -598,7 +599,7 @@ function SuppliersPage() {
 
                 {/* Supplied Products */}
                 <div className="space-y-2">
-                  <h4 className="font-semibold text-sm uppercase tracking-wider text-muted-foreground">Supplied Products Catalog</h4>
+                  <h4 className="font-semibold text-sm text-muted-foreground">Supplied Products Catalog</h4>
                   {supplierStats?.productsSupplied?.length === 0 ? (
                     <p className="text-xs text-muted-foreground">No products are recorded as supplied by this vendor.</p>
                   ) : (
@@ -607,7 +608,7 @@ function SuppliersPage() {
                         <div key={p.productId} className="px-3 py-1 bg-primary/10 border border-primary/20 text-primary text-xs rounded-full flex items-center gap-1.5 font-medium">
                           <span>{p.productName}</span>
                           <span className="text-muted-foreground">|</span>
-                          <span className="font-mono">Last Price: {formatCurrency(p.lastPurchasePrice)}</span>
+                          <span className="">Last Price: {formatCurrency(p.lastPurchasePrice)}</span>
                         </div>
                       ))}
                     </div>
@@ -616,13 +617,13 @@ function SuppliersPage() {
 
                 {/* Order History list */}
                 <div className="space-y-2">
-                  <h4 className="font-semibold text-sm uppercase tracking-wider text-muted-foreground">Purchase Orders Ledger</h4>
+                  <h4 className="font-semibold text-sm text-muted-foreground">Purchase Orders Ledger</h4>
                   {supplierOrders.length === 0 ? (
                     <p className="text-xs text-muted-foreground">No purchase orders found for this vendor.</p>
                   ) : (
                     <div className="border rounded-lg overflow-x-auto">
                       <table className="w-full text-xs text-left">
-                        <thead className="bg-secondary/40 text-muted-foreground uppercase font-semibold">
+                        <thead className="bg-secondary/40 text-muted-foreground font-semibold">
                           <tr>
                             <th className="px-4 py-2">PO Number</th>
                             <th className="px-4 py-2">Date</th>
@@ -634,16 +635,16 @@ function SuppliersPage() {
                         <tbody>
                           {supplierOrders.map(o => (
                             <tr key={o.id || o._id} className="border-t hover:bg-secondary/20">
-                              <td className="px-4 py-2 font-mono font-medium">{o.purchaseOrderNumber}</td>
+                              <td className="px-4 py-2 font-medium">{o.purchaseOrderNumber}</td>
                               <td className="px-4 py-2">{o.createdAt ? new Date(o.createdAt).toLocaleDateString("en-IN") : "—"}</td>
                               <td className="px-4 py-2">{o.items?.length || 0} items</td>
                               <td className="px-4 py-2 font-semibold">{formatCurrency(o.totalAmount)}</td>
                               <td className="px-4 py-2">
-                                <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                                  o.status === "Received" ? "bg-emerald-500/10 text-emerald-500" :
+                                <span className={`px-2 py-0.5 rounded text-xs font-bold ${
+                                  o.status === "Received" ? "bg-accent-brand/10 text-accent-brand" :
                                   o.status === "Partially Received" ? "bg-cyan-500/10 text-cyan-500" :
-                                  o.status === "Confirmed" ? "bg-blue-500/10 text-blue-500" :
-                                  o.status === "Sent" ? "bg-purple-500/10 text-purple-500" :
+                                  o.status === "Confirmed" ? "bg-primary/10 text-primary" :
+                                  o.status === "Sent" ? "bg-primary/10 text-primary" :
                                   o.status === "Cancelled" ? "bg-destructive/10 text-destructive" :
                                   "bg-secondary text-muted-foreground"
                                 }`}>

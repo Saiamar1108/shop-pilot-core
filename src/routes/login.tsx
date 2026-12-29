@@ -4,6 +4,7 @@ import { AuthLayout } from "@/components/auth/AuthLayout";
 import { AuthFormField } from "@/components/auth/AuthFormField";
 import { AuthSubmitButton } from "@/components/auth/AuthFormExtras";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { redirectIfAuthenticated } from "@/lib/auth-guard";
 import { useAuth } from "@/contexts/AuthContext";
@@ -72,25 +73,15 @@ function LoginPage() {
 
   return (
     <AuthLayout
-      title="Operate your shop with clarity and control"
-      subtitle="Sign in to manage billing, inventory, customers, and analytics from one secure workspace built for business owners."
+      title="Billing, stock and dues in one place"
+      subtitle="Sign in to open today's day book."
     >
-      <div className="rounded-2xl border border-border/80 bg-card p-6 shadow-[0_16px_40px_-24px_rgba(15,23,42,0.18)] sm:p-8 dark:shadow-[0_16px_40px_-24px_rgba(0,0,0,0.45)]">
-        <div className="mb-6 lg:hidden">
-          <div className="flex items-center gap-2.5">
-            <div className="grid h-8 w-8 place-items-center rounded-lg bg-primary text-primary-foreground">
-              <span className="font-display text-sm font-bold">SP</span>
-            </div>
-            <span className="font-display text-base font-semibold">ShopPilot AI</span>
-          </div>
-        </div>
-
+      <div>
         <div className="mb-6">
-          <h2 className="font-display text-2xl font-semibold tracking-tight">Sign in</h2>
-          <p className="mt-1 text-sm text-muted-foreground">Access your dashboard securely.</p>
+          <h1 className="text-3xl font-semibold">Sign in</h1>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form method="post" onSubmit={handleSubmit} className="space-y-4">
           <AuthFormField
             label="Email"
             name="email"
@@ -147,26 +138,14 @@ function LoginPage() {
           </p>
         </form>
 
-        <div className="mt-6 pt-6 border-t border-border/40 space-y-4">
-          <div className="flex items-center gap-2 text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-            <span className="h-px flex-1 bg-border/40" />
-            <span>🚀 Demo Account</span>
-            <span className="h-px flex-1 bg-border/40" />
-          </div>
-          
-          <div className="bg-secondary/40 border border-border/30 rounded-xl p-4 text-sm space-y-2">
-            <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-1 text-xs">
-              <span className="text-muted-foreground">Email: <strong className="text-foreground select-all">demo@shoppilot.ai</strong></span>
-              <span className="text-muted-foreground">Password: <strong className="text-foreground select-all">Demo@123</strong></span>
-            </div>
-            <button
-              type="button"
-              className="w-full h-9 rounded-md bg-secondary border border-border text-foreground hover:bg-primary hover:text-primary-foreground transition-all duration-200 text-sm font-medium cursor-pointer"
-              onClick={handleUseDemo}
-            >
-              Use Demo Account
-            </button>
-          </div>
+        <div className="mt-8 border-t border-border pt-6">
+          <h2 className="text-lg font-semibold">Just looking?</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Fill in the demo shop's details, then sign in to explore it with sample data.
+          </p>
+          <Button type="button" variant="outline" className="mt-3 h-11 w-full" onClick={handleUseDemo}>
+            Use the demo shop
+          </Button>
         </div>
       </div>
     </AuthLayout>

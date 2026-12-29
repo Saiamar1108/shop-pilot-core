@@ -16,9 +16,6 @@ import {
   CartesianGrid,
   BarChart,
   Bar,
-  PieChart,
-  Pie,
-  Cell,
   Legend,
 } from "recharts";
 import {
@@ -50,6 +47,16 @@ import { exportAnalyticsCsv, exportAnalyticsPdf } from "@/lib/analytics-export";
 import { formatCurrency } from "@/lib/currency";
 import { DATA_REFRESH_EVENT } from "@/lib/live-refresh";
 import { subscribeToCache } from "@/lib/apiCache";
+import {
+  chartAxis,
+  chartBar,
+  chartBarHorizontal,
+  chartColor,
+  chartGrid,
+  chartLegend,
+  chartMoneyAxis,
+  chartTooltip,
+} from "@/lib/chart-theme";
 import { requireAuth } from "@/lib/auth-guard";
 
 export const Route = createFileRoute("/analytics")({
@@ -60,15 +67,6 @@ export const Route = createFileRoute("/analytics")({
   }),
   component: AnalyticsPage,
 });
-
-const chartColors = [
-  "oklch(0.549 0.222 262)",
-  "oklch(0.7 0.16 165)",
-  "oklch(0.65 0.19 258)",
-  "oklch(0.78 0.16 75)",
-  "oklch(0.55 0.2 30)",
-  "oklch(0.6 0.18 200)",
-];
 
 const RANGE_OPTIONS: { value: AnalyticsRangePreset; label: string }[] = [
   { value: "all", label: "All time" },
@@ -354,12 +352,11 @@ function AnalyticsPage() {
     [analyticsArrays.profitTrend],
   );
 
-  const categoryPie = useMemo(
+  const categoryRevenue = useMemo(
     () =>
-      analyticsArrays.categoryBreakdown?.filter(Boolean)?.map((row, index) => ({
+      analyticsArrays.categoryBreakdown?.filter(Boolean)?.map((row) => ({
         name: row?.category ?? "Unknown",
         value: row?.revenue ?? 0,
-        color: chartColors[index % chartColors.length],
       })),
     [analyticsArrays.categoryBreakdown],
   );
@@ -451,21 +448,21 @@ function AnalyticsPage() {
           </div>
         )}
 
-        <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
+        <div className="grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-5 max-lg:[&>*:last-child:nth-child(odd)]:col-span-2">
           <StatCard
-            label="Collected Revenue"
+            label="Collected revenue"
             value={loading ? "…" : formatCurrency(safeAnalytics.revenueReceived ?? 0)}
             icon={DollarSign}
             accent="primary"
           />
           <StatCard
-            label="Pending Revenue"
+            label="Pending revenue"
             value={loading ? "…" : formatCurrency(safeAnalytics.pendingRevenue ?? 0)}
             icon={TrendingUp}
             accent="warning"
           />
           <StatCard
-            label="Total Billed"
+            label="Total billed"
             value={loading ? "…" : formatCurrency(safeAnalytics.totalBilled ?? 0)}
             icon={ShoppingCart}
             accent="emerald"
@@ -493,28 +490,28 @@ function AnalyticsPage() {
           </div>
         )}
 
-        <PageSection title="Profitability Snapshot" description="Real profit analysis based on actual cost prices">
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <PageSection title="Profitability snapshot" description="Real profit analysis based on actual cost prices">
+          <div className="grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-4">
             <StatCard
-              label="Total Revenue"
+              label="Total revenue"
               value={loading ? "…" : formatCurrency(safeAnalytics.totalRevenue ?? 0)}
               icon={DollarSign}
               accent="primary"
             />
             <StatCard
-              label="Total Cost"
+              label="Total cost"
               value={loading ? "…" : formatCurrency(safeAnalytics.totalCost ?? 0)}
               icon={TrendingUp}
               accent="destructive"
             />
             <StatCard
-              label="Actual Profit"
+              label="Actual profit"
               value={loading ? "…" : formatCurrency(safeAnalytics.profit ?? 0)}
               icon={Award}
               accent="emerald"
             />
             <StatCard
-              label="Profit Margin"
+              label="Profit margin"
               value={loading ? "…" : `${safeAnalytics.profitMargin ?? 0}%`}
               icon={TrendingUp}
               accent="emerald"
@@ -522,19 +519,19 @@ function AnalyticsPage() {
           </div>
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mt-4">
             <StatCard
-              label="Today's Profit"
+              label="Today's profit"
               value={loading ? "…" : formatCurrency(safeAnalytics.todayProfit ?? 0)}
               icon={Clock}
               accent="primary"
             />
             <StatCard
-              label="Weekly Profit (7d)"
+              label="Weekly profit (7d)"
               value={loading ? "…" : formatCurrency(safeAnalytics.weeklyProfit ?? 0)}
               icon={Clock}
               accent="warning"
             />
             <StatCard
-              label="Monthly Profit (30d)"
+              label="Monthly profit (30d)"
               value={loading ? "…" : formatCurrency(safeAnalytics.monthlyProfit ?? 0)}
               icon={Calendar}
               accent="emerald"
@@ -544,7 +541,7 @@ function AnalyticsPage() {
 
         <div className="grid lg:grid-cols-3 gap-6">
           <PageSection
-            title="Cashflow Chart"
+            title="Cashflow chart"
             description="Collected vs Pending by month"
             className="lg:col-span-2"
           >
@@ -558,24 +555,28 @@ function AnalyticsPage() {
               ) : (
                 <ResponsiveContainer width="100%" height="100%">
                   <LineChart data={revenue}>
-                    <CartesianGrid strokeDasharray="3 3" />
-                    <XAxis dataKey="m" />
-                    <YAxis />
-                    <Tooltip formatter={(value: number) => formatCurrency(value)} />
-                    <Legend />
+                    <CartesianGrid {...chartGrid} />
+                    <XAxis dataKey="m" {...chartAxis} />
+                    <YAxis {...chartMoneyAxis} />
+                    <Tooltip {...chartTooltip} />
+                    <Legend {...chartLegend} />
                     <Line
                       type="monotone"
                       dataKey="collected"
                       name="Collected"
-                      stroke="oklch(0.7 0.16 165)"
-                      strokeWidth={3}
+                      stroke={chartColor.collected}
+                      strokeWidth={2}
+                      dot={false}
+                      activeDot={{ r: 5 }}
                     />
                     <Line
                       type="monotone"
                       dataKey="pending"
                       name="Pending"
-                      stroke="oklch(0.78 0.16 75)"
-                      strokeWidth={3}
+                      stroke={chartColor.pending}
+                      strokeWidth={2}
+                      dot={false}
+                      activeDot={{ r: 5 }}
                     />
                   </LineChart>
                 </ResponsiveContainer>
@@ -583,7 +584,7 @@ function AnalyticsPage() {
             </div>
           </PageSection>
 
-          <PageSection title="Outstanding Receivables" description="Pending by invoice month">
+          <PageSection title="Outstanding receivables" description="Pending by invoice month">
             <div className="h-80">
               {receivables.length === 0 ? (
                 <EmptyState
@@ -594,15 +595,15 @@ function AnalyticsPage() {
               ) : (
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={receivables}>
-                    <CartesianGrid strokeDasharray="3 3" />
-                    <XAxis dataKey="m" />
-                    <YAxis />
-                    <Tooltip formatter={(value: number) => formatCurrency(value)} />
+                    <CartesianGrid {...chartGrid} />
+                    <XAxis dataKey="m" {...chartAxis} />
+                    <YAxis {...chartMoneyAxis} />
+                    <Tooltip {...chartTooltip} />
                     <Bar
                       dataKey="v"
                       name="Pending"
-                      fill="oklch(0.78 0.16 75)"
-                      radius={[8, 8, 0, 0]}
+                      fill={chartColor.pending}
+                      {...chartBar}
                     />
                   </BarChart>
                 </ResponsiveContainer>
@@ -611,7 +612,7 @@ function AnalyticsPage() {
           </PageSection>
         </div>
 
-        <PageSection title="Profit Trends" description="Revenue vs Profit vs Pending (monthly)">
+        <PageSection title="Profit trends" description="Revenue vs Profit vs Pending (monthly)">
           <div className="h-80">
             {profitTrends.length === 0 ? (
               <EmptyState
@@ -622,21 +623,21 @@ function AnalyticsPage() {
             ) : (
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={profitTrends}>
-                  <CartesianGrid strokeDasharray="3 3" />
-                  <XAxis dataKey="m" />
-                  <YAxis />
-                  <Tooltip formatter={(value: number) => formatCurrency(value)} />
-                  <Legend />
-                  <Bar dataKey="collected" name="Collected" fill="oklch(0.549 0.222 262)" />
-                  <Bar dataKey="profit" name="Profit" fill="oklch(0.7 0.16 165)" />
-                  <Bar dataKey="pending" name="Pending" fill="oklch(0.78 0.16 75)" />
+                  <CartesianGrid {...chartGrid} />
+                  <XAxis dataKey="m" {...chartAxis} />
+                  <YAxis {...chartMoneyAxis} />
+                  <Tooltip {...chartTooltip} />
+                  <Legend {...chartLegend} />
+                  <Bar dataKey="collected" name="Collected" fill={chartColor.collected} {...chartBar} />
+                  <Bar dataKey="pending" name="Pending" fill={chartColor.pending} {...chartBar} />
+                  <Bar dataKey="profit" name="Profit" fill={chartColor.profit} {...chartBar} />
                 </BarChart>
               </ResponsiveContainer>
             )}
           </div>
         </PageSection>
 
-        <PageSection title="Product Analytics" description="Category and product performance">
+        <PageSection title="Product analytics" description="Category and product performance">
           <Tabs defaultValue="category">
             <TabsList className="mb-4 flex flex-wrap h-auto">
               <TabsTrigger value="category">Category-wise</TabsTrigger>
@@ -648,7 +649,7 @@ function AnalyticsPage() {
             <div className="grid lg:grid-cols-2 gap-6">
               <TabsContent value="category" className="mt-0 space-y-4">
                 <div className="h-64">
-                  {categoryPie.length === 0 ? (
+                  {categoryRevenue.length === 0 ? (
                     <EmptyState
                       icon={TrendingUp}
                       title="Start selling to unlock insights."
@@ -656,25 +657,13 @@ function AnalyticsPage() {
                     />
                   ) : (
                     <ResponsiveContainer width="100%" height="100%">
-                      <PieChart>
-                        <Pie
-                          data={categoryPie}
-                          dataKey="value"
-                          nameKey="name"
-                          cx="50%"
-                          cy="50%"
-                          outerRadius={90}
-                          label
-                        >
-                          {categoryPie?.filter(Boolean)?.map((entry, index) => (
-                            <Cell
-                              key={entry?.name ?? "Unknown"}
-                              fill={entry?.color || chartColors[index % chartColors.length]}
-                            />
-                          ))}
-                        </Pie>
-                        <Tooltip formatter={(value: number) => formatCurrency(value)} />
-                      </PieChart>
+                      <BarChart data={categoryRevenue} layout="vertical" margin={{ left: 8 }}>
+                        <CartesianGrid {...chartGrid} vertical horizontal={false} />
+                        <XAxis type="number" {...chartMoneyAxis} width={undefined} />
+                        <YAxis type="category" dataKey="name" {...chartAxis} width={130} interval={0} />
+                        <Tooltip {...chartTooltip} />
+                        <Bar dataKey="value" name="Revenue" fill={chartColor.collected} {...chartBarHorizontal} />
+                      </BarChart>
                     </ResponsiveContainer>
                   )}
                 </div>
@@ -694,16 +683,12 @@ function AnalyticsPage() {
                     />
                   ) : (
                     <ResponsiveContainer width="100%" height="100%">
-                      <BarChart data={categoryBar}>
-                        <CartesianGrid strokeDasharray="3 3" />
-                        <XAxis dataKey="name" />
-                        <YAxis />
-                        <Tooltip formatter={(value: number) => formatCurrency(value)} />
-                        <Bar
-                          dataKey="revenue"
-                          fill="oklch(0.549 0.222 262)"
-                          radius={[6, 6, 0, 0]}
-                        />
+                      <BarChart data={categoryBar} layout="vertical" margin={{ left: 8 }}>
+                        <CartesianGrid {...chartGrid} vertical horizontal={false} />
+                        <XAxis type="number" {...chartMoneyAxis} width={undefined} />
+                        <YAxis type="category" dataKey="name" {...chartAxis} width={130} interval={0} />
+                        <Tooltip {...chartTooltip} />
+                        <Bar dataKey="revenue" name="Revenue" fill={chartColor.collected} {...chartBarHorizontal} />
                       </BarChart>
                     </ResponsiveContainer>
                   )}
@@ -733,7 +718,7 @@ function AnalyticsPage() {
 
         <div className="grid lg:grid-cols-2 gap-6">
           <PageSection
-            title="Customer Intelligence"
+            title="Customer intelligence"
             description="Who pays, who owes, who buys often"
           >
             <Tabs defaultValue="paying">
@@ -770,7 +755,7 @@ function AnalyticsPage() {
             </Tabs>
           </PageSection>
 
-          <PageSection title="Invoice Aging" description="Pending amounts by age bucket">
+          <PageSection title="Invoice aging" description="Pending amounts by age bucket">
             <div className="h-64 mb-4">
               {(safeAnalytics.invoiceAging ?? []).length === 0 ? (
                 <EmptyState
@@ -781,11 +766,11 @@ function AnalyticsPage() {
               ) : (
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={safeAnalytics.invoiceAging ?? []}>
-                    <CartesianGrid strokeDasharray="3 3" />
-                    <XAxis dataKey="label" />
-                    <YAxis />
-                    <Tooltip formatter={(value: number) => formatCurrency(value)} />
-                    <Bar dataKey="amount" fill="oklch(0.55 0.2 30)" radius={[8, 8, 0, 0]} />
+                    <CartesianGrid {...chartGrid} />
+                    <XAxis dataKey="label" {...chartAxis} />
+                    <YAxis {...chartMoneyAxis} />
+                    <Tooltip {...chartTooltip} />
+                    <Bar dataKey="amount" name="Pending" fill={chartColor.pending} {...chartBar} />
                   </BarChart>
                 </ResponsiveContainer>
               )}
@@ -808,7 +793,7 @@ function AnalyticsPage() {
           </PageSection>
         </div>
 
-        <PageSection title="Smart Predictions" description="AI-powered business forecasts">
+        <PageSection title="Smart predictions" description="AI-powered business forecasts">
           <div className="grid md:grid-cols-3 gap-4">
             {predictions.length === 0 ? (
               <EmptyState
@@ -841,7 +826,7 @@ function AnalyticsPage() {
           </div>
         </PageSection>
 
-        <PageSection title="Top Products">
+        <PageSection title="Top products">
           <div className="space-y-3">
             {analyticsArrays.topProducts.length === 0 ? (
               <EmptyState
@@ -869,8 +854,8 @@ function AnalyticsPage() {
           </div>
         </PageSection>
 
-        <PageSection title="AI Insights">
-          <div className="rounded-xl p-5 bg-primary text-white">
+        <PageSection title="AI insights">
+          <div className="rounded-xl p-5 bg-primary text-primary-foreground">
             <div className="flex items-center gap-2 mb-2">
               <Sparkles className="h-5 w-5" />
               <span className="text-sm opacity-80">Live recommendations</span>

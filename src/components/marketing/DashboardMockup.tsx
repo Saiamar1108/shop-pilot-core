@@ -35,7 +35,7 @@ export function DashboardMockup() {
           <div className="grid gap-4 p-5 md:grid-cols-[1fr_1.1fr] md:p-6">
             <div className="space-y-4">
               <div>
-                <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                <p className="text-xs font-medium text-muted-foreground">
                   Overview
                 </p>
                 <h3 className="mt-1 font-display text-lg font-semibold text-foreground">

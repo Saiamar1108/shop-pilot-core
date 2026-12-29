@@ -140,7 +140,7 @@ export function PurchaseOrderGenerator({ businessName, embedded = false }: Purch
           </div>
 
           <div className="space-y-2">
-            <div className="text-sm font-semibold text-muted-foreground uppercase tracking-wider">
+            <div className="text-sm font-semibold text-muted-foreground">
               Items to Order
             </div>
             <div className="space-y-2 max-h-96 overflow-y-auto">

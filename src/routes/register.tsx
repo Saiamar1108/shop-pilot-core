@@ -68,27 +68,15 @@ function RegisterPage() {
 
   return (
     <AuthLayout
-      title="Start with software your team will actually use"
-      subtitle="Create your account to manage invoicing, inventory, and business insights in one professional platform."
+      title="Your shop's bill book and ledger, kept for you"
+      subtitle="Create an account, add your products, and make your first invoice."
     >
-      <div className="rounded-2xl border border-border/80 bg-card p-6 shadow-[0_16px_40px_-24px_rgba(15,23,42,0.18)] sm:p-8 dark:shadow-[0_16px_40px_-24px_rgba(0,0,0,0.45)]">
-        <div className="mb-6 lg:hidden">
-          <div className="flex items-center gap-2.5">
-            <div className="grid h-8 w-8 place-items-center rounded-lg bg-primary text-primary-foreground">
-              <span className="font-display text-sm font-bold">SP</span>
-            </div>
-            <span className="font-display text-base font-semibold">ShopPilot AI</span>
-          </div>
-        </div>
-
+      <div>
         <div className="mb-6">
-          <h2 className="font-display text-2xl font-semibold tracking-tight">Create account</h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            First signup claims existing store data. New shops start fresh.
-          </p>
+          <h1 className="text-3xl font-semibold">Create your account</h1>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form method="post" onSubmit={handleSubmit} className="space-y-4">
           <AuthFormField
             label="Full name"
             name="name"

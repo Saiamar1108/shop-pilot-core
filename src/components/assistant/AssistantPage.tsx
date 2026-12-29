@@ -7,7 +7,6 @@ import {
   ChevronDown,
   ChevronUp,
   Mic,
-  Paperclip,
   Send,
   Sparkles,
 } from "lucide-react";
@@ -79,7 +78,6 @@ export function AssistantPage() {
   const [sendError, setSendError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [expandedMessages, setExpandedMessages] = useState<Set<number>>(new Set());
-  const fileRef = useRef<HTMLInputElement>(null);
   const chatEndRef = useRef<HTMLDivElement>(null);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
 
@@ -221,22 +219,9 @@ export function AssistantPage() {
   };
 
   return (
-    <DashboardLayout title="AI Assistant">
-      <div className="grid lg:grid-cols-[1fr_280px] gap-6 min-h-[calc(100vh-9rem)]">
+    <DashboardLayout title="AI assistant">
+      <div className="grid lg:grid-cols-[1fr_280px] gap-6 h-[calc(100dvh-11rem)] lg:h-[calc(100dvh-8rem)]">
         <div className="glass-card rounded-2xl flex flex-col overflow-hidden">
-          <div className="p-5 border-b border-border flex items-center gap-3">
-            <div className="grid h-11 w-11 place-items-center rounded-xl gradient-primary shadow-glow">
-              <Bot className="h-5 w-5 text-primary-foreground" />
-            </div>
-            <div className="min-w-0 flex-1">
-              <div className="font-display font-bold">ShopPilot Assistant</div>
-              <div className="text-xs text-accent-brand flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-full bg-accent-brand animate-pulse" /> Online ·
-                live business data
-              </div>
-            </div>
-          </div>
-
           <div className="flex-1 overflow-y-auto p-5 space-y-4">
             {msgs.map((message, index) => (
               <div
@@ -298,37 +283,28 @@ export function AssistantPage() {
           </div>
 
           <div className="p-4 border-t border-border">
-            <div className="flex flex-wrap gap-2 mb-3">
+            <div className="mb-3 flex gap-2 overflow-x-auto lg:hidden">
               {prompts.map((prompt) => (
                 <button
                   key={prompt.text}
                   onClick={() => send(prompt.text)}
                   disabled={sending}
-                  className="text-xs flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-border bg-secondary/60 hover:bg-accent hover:border-primary/40 transition disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="flex shrink-0 items-center gap-1.5 rounded-full border border-input bg-card px-3 py-1.5 text-sm transition-colors hover:bg-accent disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <prompt.icon className="h-3 w-3 text-primary" /> {prompt.text}
                 </button>
               ))}
             </div>
             <div className="flex items-center gap-2 p-2 rounded-xl border border-border bg-background focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20 transition">
-              <input ref={fileRef} type="file" className="hidden" accept=".csv,.pdf,.xlsx" />
-              <Button
-                variant="ghost"
-                size="icon"
-                className="h-9 w-9 shrink-0"
-                onClick={() => fileRef.current?.click()}
-                disabled={sending}
-              >
-                <Paperclip className="h-4 w-4" />
-              </Button>
               <div className="relative flex items-center">
                 <Button
                   variant="ghost"
                   size="icon"
-                  className={`h-9 w-9 shrink-0 ${listening ? "text-destructive shadow-glow" : "text-primary"}`}
+                  className={`h-9 w-9 shrink-0 ${listening ? "text-destructive" : "text-primary"}`}
                   onClick={toggleVoice}
                   disabled={sending || !recognitionSupported}
-                  title={recognitionSupported ? "Start voice input" : "Voice not supported"}
+                  aria-label={listening ? "Stop listening" : "Ask by voice"}
+                  title={recognitionSupported ? undefined : "This browser does not support voice input"}
                 >
                   <Mic className="h-4 w-4" />
                 </Button>
@@ -345,12 +321,13 @@ export function AssistantPage() {
                   value={input}
                   onChange={(event) => setInput(event.target.value)}
                   onKeyDown={(event) => event.key === "Enter" && send()}
-                  placeholder="Ask anything about your business..."
+                  placeholder="Ask about sales, stock or dues"
+                  aria-label="Your question"
                   disabled={sending}
                   className="border-0 shadow-none focus-visible:ring-0 focus-visible:border-0 bg-transparent"
                 />
                 {(voiceStatus || sendError || processingVoice) && (
-                  <div className="text-[11px] mt-1 text-muted-foreground">
+                  <div className="text-xs mt-1 text-muted-foreground">
                     {processingVoice ? "Processing..." : sendError || voiceStatus}
                   </div>
                 )}
@@ -358,7 +335,8 @@ export function AssistantPage() {
               <Button
                 size="icon"
                 onClick={() => send()}
-                className="h-9 w-9 shrink-0 gradient-primary text-primary-foreground"
+                className="shrink-0"
+                aria-label="Send"
                 disabled={sending}
               >
                 <Send className="h-4 w-4" />
@@ -369,8 +347,8 @@ export function AssistantPage() {
 
         <div className="hidden lg:block space-y-4">
           <div className="glass-card rounded-2xl p-5">
-            <div className="text-xs uppercase tracking-wider text-muted-foreground font-semibold mb-3">
-              Suggested Prompts
+            <div className="mb-2 px-3 font-medium">
+              Try asking
             </div>
             <div className="space-y-2">
               {prompts.map((prompt) => (
@@ -385,13 +363,6 @@ export function AssistantPage() {
                 </button>
               ))}
             </div>
-          </div>
-          <div className="rounded-2xl p-5 gradient-primary text-primary-foreground shadow-glow">
-            <Sparkles className="h-5 w-5 mb-3" />
-            <div className="font-display font-bold">Voice Commands</div>
-            <p className="text-sm text-primary-foreground/80 mt-1">
-              Tap the mic to speak your orders or ask questions hands-free.
-            </p>
           </div>
         </div>
       </div>

@@ -4,7 +4,6 @@ import { CustomerSearchCombobox } from "@/components/billing/CustomerSearchCombo
 import { PaymentStatusBadge } from "@/components/billing/PaymentStatusBadge";
 import { ProductSearchCombobox } from "@/components/billing/ProductSearchCombobox";
 import { Button } from "@/components/ui/button";
-import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import SendSmsModal from "@/components/ui/send-sms-modal";
@@ -15,10 +14,8 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   Plus,
   Trash2,
-  FileText,
   Download,
   Send,
-  Zap,
   UserPlus,
   Mic,
   RotateCcw,
@@ -52,6 +49,7 @@ import {
   type Product,
 } from "@/lib/api";
 import { formatCurrency } from "@/lib/currency";
+import { formatDate } from "@/lib/format-date";
 import {
   formatVoiceParseSummary,
   isUnpaidInvoiceStatus,
@@ -64,6 +62,9 @@ import { requireAuth } from "@/lib/auth-guard";
 export const Route = createFileRoute("/billing")({
   ssr: false, // the session lives in the browser, so the server cannot check it
   beforeLoad: requireAuth,
+  // ?repeatInvoice=INV-2026-0001 opens the page with that order already filled in
+  validateSearch: (search: Record<string, unknown>): { repeatInvoice?: string } =>
+    typeof search.repeatInvoice === "string" ? { repeatInvoice: search.repeatInvoice } : {},
   head: () => ({ meta: [{ title: "Billing — ShopPilot AI" }] }),
   component: BillingPage,
 });
@@ -72,12 +73,6 @@ type Line = { id: number; productId: string; product: string; qty: number; price
 
 const emptyLine = (): Line => ({ id: Date.now(), productId: "", product: "", qty: 1, price: 0 });
 const moneyAmount = (value: number) => (Number.isFinite(value) ? Number(value.toFixed(2)) : 0);
-
-function stockTone(stock: number) {
-  if (stock <= 2) return "text-destructive bg-destructive/10 border-destructive/20";
-  if (stock <= 10) return "text-warning bg-warning/10 border-warning/20";
-  return "text-accent-brand bg-accent-brand/10 border-accent-brand/20";
-}
 
 function BillingPage() {
   const [customer, setCustomer] = useState("");
@@ -250,7 +245,6 @@ function BillingPage() {
     };
   }, [completedInvoice?.id]);
 
-  const displayInvoiceNumber = completedInvoice?.id ?? "Pending";
   const effectiveTaxRate = Number.isFinite(taxRate) ? taxRate : 0;
   const taxPercentLabel = `${Math.round(effectiveTaxRate * 100)}%`;
   const subtotal = useMemo(
@@ -270,7 +264,6 @@ function BillingPage() {
   const storeName = business?.storeName ?? "ShopPilot AI";
   const storeAddress = business?.address ?? "";
   const storeGst = business?.gstNumber ?? "";
-  const storePhone = business?.phone ?? "";
 
   const customerStats = useMemo(() => {
     if (!selectedCustomer) return null;
@@ -314,11 +307,33 @@ function BillingPage() {
     [lines],
   );
 
-  const paidAmount = completedInvoice?.paidAmount ?? 0;
-  const remainingAmount = completedInvoice
-    ? Math.max(0, completedInvoice.total - paidAmount)
-    : total;
-  const showBillingEmptyState = !allInvoicesLoading && allInvoices.length === 0 && !invoiceCreated && payloadLines.length === 0;
+  // The memo shows the finished invoice until the next one is started.
+  const finished = payloadLines.length === 0 ? completedInvoice : null;
+  const paidAmount = finished?.paidAmount ?? 0;
+  const remainingAmount = finished ? Math.max(0, finished.total - paidAmount) : total;
+  const memoLines = finished
+    ? finished.lineItems.map((item, index) => ({
+        key: `${item.productId}-${index}`,
+        name: item.productName,
+        qty: item.quantity,
+        price: item.unitPrice,
+      }))
+    : lines
+        .filter((line) => line.product)
+        .map((line) => ({
+          key: String(line.id),
+          name: line.product,
+          qty: line.qty,
+          price: line.price,
+        }));
+  const missing =
+    !customer && payloadLines.length === 0
+      ? "Choose a customer and add a product to continue."
+      : !customer
+        ? "Choose a customer to continue."
+        : payloadLines.length === 0
+          ? "Add a product to continue."
+          : null;
 
   const refreshCatalog = async () => {
     setCustomersLoading(true);
@@ -480,6 +495,22 @@ function BillingPage() {
     toast.success("Previous order loaded into cart.");
   };
 
+  const { repeatInvoice } = Route.useSearch();
+  const navigate = Route.useNavigate();
+
+  useEffect(() => {
+    if (!repeatInvoice || productsLoading || allInvoicesLoading) return;
+    const previous = allInvoices.find((invoice) => invoice.id === repeatInvoice);
+    if (previous) {
+      setCustomer(previous.customerId);
+      repeatOrder(previous);
+    } else {
+      toast.error(`Invoice ${repeatInvoice} was not found.`);
+    }
+    void navigate({ search: {}, replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [repeatInvoice, productsLoading, allInvoicesLoading]);
+
   const handleBarcodeSearch = async () => {
     if (!barcodeInput.trim()) return;
     
@@ -565,7 +596,7 @@ function BillingPage() {
             lineItems: payloadLines,
           });
           finalizeInvoice(created);
-          setMessage("✓ Invoice created successfully.");
+          setMessage("Invoice created. Take payment or send it from the memo.");
           setShowSuccess(true);
           setTimeout(() => setShowSuccess(false), 1200);
           await refreshCatalog();
@@ -613,7 +644,7 @@ function BillingPage() {
       });
       finalizeInvoice(created);
       await downloadInvoicePdfFor(created);
-      setMessage("✓ Invoice sent successfully.");
+      setMessage("Invoice created and opened in WhatsApp.");
       toast.success("Invoice sent successfully");
       await refreshCatalog();
       emitDataRefresh();
@@ -832,33 +863,24 @@ function BillingPage() {
   const voiceSummary = voiceParseResult ? formatVoiceParseSummary(voiceParseResult) : null;
 
   return (
-    <DashboardLayout title="Billing & Invoices">
-      <div className="grid lg:grid-cols-5 gap-6">
-        <div className="lg:col-span-3 glass-card rounded-2xl p-6">
-          <div className="flex items-center justify-between mb-6">
-            <div>
-              <h2 className="font-display text-xl font-bold">Create Invoice</h2>
-              <p className="text-sm text-muted-foreground">Add products and generate a bill</p>
-            </div>
-            <div className="flex items-center gap-2">
-              <Button
-                type="button"
-                variant={listening ? "destructive" : "outline"}
-                size="icon"
-                onClick={toggleVoice}
-                disabled={!voiceSupported}
-                title={voiceSupported ? "Voice to invoice" : "Voice not supported"}
-              >
-                <Mic className="h-4 w-4" />
-              </Button>
-              <div className="grid h-10 w-10 place-items-center rounded-xl bg-primary/10 text-primary">
-                <FileText className="h-5 w-5" />
-              </div>
-            </div>
+    <DashboardLayout title="Billing">
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] lg:gap-8">
+        <div className="glass-card min-w-0 rounded-xl p-4 md:p-6">
+          <div className="mb-5 flex items-center justify-between gap-3">
+            <h2 className="text-lg font-semibold">New invoice</h2>
+            <Button
+              type="button"
+              variant={listening ? "destructive" : "outline"}
+              onClick={toggleVoice}
+              disabled={!voiceSupported}
+              title={voiceSupported ? undefined : "This browser does not support voice input"}
+            >
+              <Mic /> {listening ? "Stop listening" : "Speak the order"}
+            </Button>
           </div>
 
           {voiceStatus && (
-            <div className="text-xs text-muted-foreground mb-4 p-3 rounded-lg bg-secondary/30 border border-border/50 space-y-1">
+            <div className="mb-4 space-y-1 rounded-md bg-muted p-3 text-sm">
               <div>{voiceStatus}</div>
               {voiceSummary && (
                 <>
@@ -872,16 +894,11 @@ function BillingPage() {
 
           <div className="space-y-5">
             <div>
-              <div className="flex items-center justify-between mb-2">
+              <div className="mb-2 flex items-center justify-between">
                 <Label>Customer</Label>
-                <div className="flex items-center gap-2">
-                  <Button type="button" variant="outline" size="sm" onClick={() => openCreateCustomer()}>
-                    <UserPlus className="h-4 w-4 mr-1" /> Add Customer
-                  </Button>
-                  <Button type="button" variant="outline" size="sm" onClick={openSendSms}>
-                    Send SMS
-                  </Button>
-                </div>
+                <Button type="button" variant="ghost" size="sm" onClick={() => openCreateCustomer()}>
+                  <UserPlus /> Add customer
+                </Button>
               </div>
               <CustomerSearchCombobox
                 customers={customers}
@@ -893,43 +910,41 @@ function BillingPage() {
             </div>
 
             {selectedCustomer && customerStats && (
-              <div className="p-4 rounded-xl bg-secondary/30 border border-border/50 space-y-4 text-sm">
-                <div className="font-semibold text-xs uppercase tracking-wider text-muted-foreground">
-                  Customer History
-                </div>
-                <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+              <div className="rounded-lg bg-muted p-4 text-sm">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                   <div>
-                    <div className="text-xs text-muted-foreground">Total billed</div>
-                    <div className="font-semibold">{formatCurrency(customerStats.billed)}</div>
+                    {customerStats.purchases === 0
+                      ? "First purchase"
+                      : `${customerStats.purchases} ${customerStats.purchases === 1 ? "invoice" : "invoices"} so far, ${formatCurrency(customerStats.billed)} billed`}
                   </div>
-                  <div>
-                    <div className="text-xs text-muted-foreground">Total spent</div>
-                    <div className="font-semibold">{formatCurrency(customerStats.spent)}</div>
-                  </div>
-                  <div>
-                    <div className="text-xs text-muted-foreground">Pending balance</div>
-                    <div className="font-semibold text-destructive">{formatCurrency(customerStats.pending)}</div>
-                  </div>
-                  <div>
-                    <div className="text-xs text-muted-foreground">Avg order value</div>
-                    <div className="font-semibold">{formatCurrency(customerStats.avg)}</div>
-                  </div>
-                  <div>
-                    <div className="text-xs text-muted-foreground">Total orders</div>
-                    <div className="font-semibold">{customerStats.purchases}</div>
-                  </div>
+                  {customerStats.pending > 0 && (
+                    <div className="font-medium text-destructive">
+                      Owes {formatCurrency(customerStats.pending)}
+                    </div>
+                  )}
+                  {hasPhone && (
+                    <Button type="button" variant="link" className="h-auto p-0" onClick={openSendSms}>
+                      Send SMS
+                    </Button>
+                  )}
                 </div>
                 {recentCustomerInvoices.length > 0 && (
-                  <div className="space-y-2">
-                    <div className="text-xs font-semibold text-muted-foreground uppercase">Last 5 invoices</div>
+                  <details className="mt-3">
+                    <summary className="cursor-pointer font-medium text-primary">
+                      Previous invoices
+                    </summary>
+                    <div className="mt-2 divide-y divide-border">
                     {recentCustomerInvoices.map((invoice) => (
                       <div
                         key={invoice.id}
-                        className="flex items-center gap-2 p-2 rounded-lg bg-background/60 border border-border/40"
+                        className="flex flex-wrap items-center gap-x-2 gap-y-1 py-2"
                       >
                         <div className="min-w-0 flex-1">
-                          <div className="font-mono text-xs">{invoice.id}</div>
-                          <div className="text-xs text-muted-foreground">{invoice.date} · {invoice.items} items</div>
+                          <div>{invoice.id}</div>
+                          <div className="text-xs text-muted-foreground">
+                            {formatDate(invoice.createdAt)}, {invoice.items}{" "}
+                            {invoice.items === 1 ? "item" : "items"}
+                          </div>
                         </div>
                         <PaymentStatusBadge status={invoice.status} />
                         <div className="font-semibold text-sm">{formatCurrency(invoice.amount)}</div>
@@ -957,51 +972,31 @@ function BillingPage() {
                         )}
                       </div>
                     ))}
-                  </div>
+                    </div>
+                  </details>
                 )}
               </div>
             )}
 
-            {showBillingEmptyState && (
-              <div className="mb-6">
-                <EmptyState
-                  icon={FileText}
-                  title="Create your first invoice."
-                  description="Start from a blank slate and turn your first cart into a polished bill."
-                  actionLabel="Create First Invoice"
-                  onAction={() => {
-                    addLine();
-                    if (customers.length === 1) {
-                      setCustomer(customers[0].id);
-                    }
-                  }}
-                />
-              </div>
-            )}
-
             <div>
-              <div className="flex items-center justify-between mb-3">
-                <Label>Line Items</Label>
-                <div className="flex gap-2">
-                  <div className="relative">
-                    <Barcode className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                    <Input
-                      placeholder="Scan barcode..."
-                      value={barcodeInput}
-                      onChange={(e) => setBarcodeInput(e.target.value)}
-                      onKeyPress={handleBarcodeKeyPress}
-                      disabled={scanningBarcode}
-                      className="pl-9 w-48"
-                    />
-                  </div>
-                  <Button size="sm" variant="outline" onClick={addLine}>
-                    <Plus className="h-4 w-4 mr-1" /> Add Item
-                  </Button>
+              <div className="mb-2 flex items-center justify-between gap-3">
+                <Label htmlFor="barcode">Products</Label>
+                <div className="relative">
+                  <Barcode className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    id="barcode"
+                    placeholder="Scan barcode"
+                    value={barcodeInput}
+                    onChange={(e) => setBarcodeInput(e.target.value)}
+                    onKeyPress={handleBarcodeKeyPress}
+                    disabled={scanningBarcode}
+                    className="w-40 pl-9 sm:w-52"
+                  />
                 </div>
               </div>
               <div className="space-y-3">
                 {lines.map((line) => (
-                  <div key={line.id} className="p-4 rounded-xl bg-secondary/50 space-y-3">
+                  <div key={line.id} className="space-y-3 rounded-lg border border-border p-3 md:p-4">
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex-1 min-w-0">
                         <Label className="text-xs text-muted-foreground mb-1.5 block">Product</Label>
@@ -1011,20 +1006,12 @@ function BillingPage() {
                           onSelect={(product) => selectProduct(line.id, product)}
                           loading={productsLoading}
                         />
-                        {line.productId && (() => {
-                          const product = products.find((item) => item.id === line.productId);
-                          if (!product) return null;
-                          return (
-                            <div className={`mt-2 inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] ${stockTone(product.stock)}`}>
-                              Stock: {product.stock}
-                            </div>
-                          );
-                        })()}
                       </div>
                       <button
                         type="button"
                         onClick={() => removeLine(line.id)}
-                        className="mt-6 p-2 text-muted-foreground hover:text-destructive transition"
+                        className="mt-5 grid h-10 w-10 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-destructive"
+                        aria-label={line.product ? `Remove ${line.product}` : "Remove this line"}
                       >
                         <Trash2 className="h-4 w-4" />
                       </button>
@@ -1039,11 +1026,12 @@ function BillingPage() {
                         />
                       </div>
                       <div className="flex-1 min-w-[120px]">
-                        <Label className="text-xs text-muted-foreground mb-1.5 block">Unit Price</Label>
+                        <Label className="text-xs text-muted-foreground mb-1.5 block">Unit price (₹)</Label>
                         <Input
                           type="number"
                           min={0}
                           step={0.01}
+                          aria-label="Unit price"
                           value={line.price}
                           onChange={(e) =>
                             updateLine(line.id, { price: Number(e.target.value) || 0 })
@@ -1052,7 +1040,7 @@ function BillingPage() {
                         />
                       </div>
                       <div className="text-right">
-                        <Label className="text-xs text-muted-foreground mb-1.5 block">Line Total</Label>
+                        <Label className="text-xs text-muted-foreground mb-1.5 block">Amount</Label>
                         <div className="font-semibold font-display h-9 flex items-center">
                           {formatCurrency(line.qty * line.price)}
                         </div>
@@ -1064,26 +1052,30 @@ function BillingPage() {
                       const available = Math.max(0, product.stock);
                       const atMax = line.qty >= available && available > 0;
                       return (
-                        <div className="text-xs space-y-1">
-                          <div className="text-muted-foreground">Only {available} units left</div>
-                          {atMax && (
-                            <div className="text-warning font-medium">Maximum stock reached</div>
-                          )}
-                        </div>
+                        <p className={atMax ? "text-sm font-medium text-warning" : "text-sm text-muted-foreground"}>
+                          {available === 0
+                            ? "Out of stock"
+                            : atMax
+                              ? `That is all ${available} in stock`
+                              : `${available} in stock`}
+                        </p>
                       );
                     })()}
                   </div>
                 ))}
               </div>
+              <Button type="button" variant="outline" className="mt-3" onClick={addLine}>
+                <Plus /> Add another product
+              </Button>
             </div>
 
             {hasInvalidStock && (
               <div className="rounded-xl border border-warning/30 bg-warning/10 p-3 text-sm text-warning">
-                Quantity exceeds stock for one or more items. Reduce quantity to continue.
+                One or more products have a quantity above what is in stock. Lower it to continue.
               </div>
             )}
 
-            <div className="rounded-xl bg-linear-to-br from-primary/5 to-accent-brand/5 p-4 space-y-2 text-sm">
+            <div className="space-y-1.5 border-t border-border pt-4">
               <div className="flex justify-between">
                 <span className="text-muted-foreground">Subtotal</span>
                 <span className="font-medium">{formatCurrency(subtotal)}</span>
@@ -1092,9 +1084,9 @@ function BillingPage() {
                 <span className="text-muted-foreground">GST ({taxPercentLabel})</span>
                 <span className="font-medium">{formatCurrency(tax)}</span>
               </div>
-              <div className="flex justify-between pt-2 border-t border-border text-base">
+              <div className="flex items-baseline justify-between pt-1">
                 <span className="font-semibold">Total</span>
-                <span className="font-bold font-display">{formatCurrency(total)}</span>
+                <span className="figure text-2xl">{formatCurrency(total)}</span>
               </div>
             </div>
 
@@ -1109,174 +1101,144 @@ function BillingPage() {
               </div>
             )}
 
-            <div className="relative">
+            <div>
               <Button
-                className="w-full btn-generate h-14"
+                size="lg"
+                className="h-12 w-full text-base"
                 onClick={handleGenerateInvoice}
                 disabled={submitting || hasInvalidStock || !customer || payloadLines.length === 0}
+                aria-describedby={missing ? "invoice-missing" : undefined}
               >
-                {showSuccess ? (
+                {submitting ? (
                   <>
-                    <Check className="h-[18px] w-[18px] mr-2 animate-in fade-in zoom-in" />
-                    Invoice Generated Successfully
+                    <Loader2 className="animate-spin" /> Creating invoice…
                   </>
-                ) : submitting ? (
+                ) : showSuccess ? (
                   <>
-                    <Loader2 className="h-[18px] w-[18px] mr-2 animate-spin shrink-0" />
-                    <span>Generating Invoice...</span>
+                    <Check /> Invoice created
                   </>
                 ) : (
-                  <>
-                    <Zap className="h-[18px] w-[18px] mr-2 shrink-0" fill="currentColor" />
-                    <span>Generate Invoice</span>
-                  </>
+                  "Create invoice"
                 )}
               </Button>
-              {showSuccess && (
-                <div className="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-accent-brand animate-in fade-in zoom-in" />
+              {missing && !finished && (
+                <p id="invoice-missing" className="mt-2 text-center text-sm text-muted-foreground">
+                  {missing}
+                </p>
               )}
             </div>
           </div>
         </div>
 
-        <div className="lg:col-span-2 space-y-4">
-          <div className="glass-card rounded-2xl p-6 sticky top-24">
-            <div className="flex items-center justify-between mb-4">
-              <div className="text-xs uppercase tracking-wider font-semibold text-muted-foreground">
-                Invoice Preview
-              </div>
-              <div className="flex items-center gap-2">
-                {completedInvoice && <PaymentStatusBadge status={completedInvoice.status} />}
-                <div className="text-xs font-mono text-primary">{displayInvoiceNumber}</div>
-              </div>
-            </div>
-            <div className="flex items-center gap-2 mb-6">
-              <div className="grid h-9 w-9 place-items-center rounded-xl gradient-primary">
-                <Zap className="h-4 w-4 text-primary-foreground" fill="currentColor" />
-              </div>
-              <span className="font-display font-bold">{storeName}</span>
-            </div>
-            <div className="text-sm text-muted-foreground mb-1">Billed to</div>
-            <div className="font-semibold mb-6">{selectedCustomer?.name ?? "—"}</div>
-
-            <div className="space-y-2 mb-6 max-h-56 overflow-y-auto">
-              {lines
-                .filter((line) => line.product)
-                .map((line) => (
-                  <div
-                    key={line.id}
-                    className="flex justify-between text-sm py-2 border-b border-border/60 last:border-0"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="font-medium truncate">{line.product}</div>
-                      <div className="text-xs text-muted-foreground">
-                        {line.qty} × {formatCurrency(line.price)}
-                      </div>
-                    </div>
-                    <div className="font-semibold shrink-0 ml-3">{formatCurrency(line.qty * line.price)}</div>
-                  </div>
-                ))}
-            </div>
-
-            <div className="rounded-xl gradient-primary text-primary-foreground p-4 flex justify-between items-center">
-              <span className="text-sm font-medium">Total Due</span>
-              <span className="font-display text-xl font-bold">{formatCurrency(remainingAmount)}</span>
-            </div>
-
-            {completedInvoice && (
-              <div className="mt-4 rounded-xl border border-border p-4 space-y-2 text-sm">
-                <div className="font-semibold text-xs uppercase tracking-wider text-muted-foreground">
-                  Payment Summary
-                </div>
-                <div className="flex justify-between">
-                  <span>Total billed</span>
-                  <span className="font-medium">{formatCurrency(completedInvoice.total)}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span>Paid amount</span>
-                  <span className="font-medium text-accent-brand">{formatCurrency(paidAmount)}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span>Remaining</span>
-                  <span className="font-medium text-warning">{formatCurrency(remainingAmount)}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span>GST</span>
-                  <span className="font-medium">{formatCurrency(completedInvoice.tax)}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span>Payment method</span>
-                  <span className="font-medium">{completedInvoice.paymentMethod || paymentMethod || "—"}</span>
-                </div>
-                {isUnpaidInvoiceStatus(completedInvoice.status) && (
-                  <div className="pt-2 space-y-2">
-                    <Select value={paymentMethod} onValueChange={setPaymentMethod}>
-                      <SelectTrigger>
-                        <SelectValue placeholder="Payment method" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="Cash">Cash</SelectItem>
-                        <SelectItem value="UPI">UPI</SelectItem>
-                      </SelectContent>
-                    </Select>
-                    <Button
-                      className="w-full bg-accent-brand text-accent-brand-foreground"
-                      onClick={() => void handleMarkAsPaid()}
-                      disabled={submitting}
-                    >
-                      Mark as Paid
-                    </Button>
-                  </div>
+        <div className="min-w-0">
+          <div className="cash-memo mr-2 px-5 pb-6 pt-7 lg:sticky lg:top-24">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h2 className="text-xl font-semibold leading-tight">{storeName}</h2>
+                {storeAddress && (
+                  <p className="mt-1 text-sm text-muted-foreground">{storeAddress}</p>
                 )}
+                {storeGst && <p className="text-sm text-muted-foreground">GSTIN {storeGst}</p>}
               </div>
-            )}
-
-            {completedInvoice && business && (
-              <div className="mt-4">
-                <InvoiceActions
-                  invoice={completedInvoice}
-                  business={business}
-                  customer={selectedCustomer}
-                />
-              </div>
-            )}
-
-            <div className="grid grid-cols-3 gap-2 mt-4">
-              <Button variant="outline" size="sm" onClick={handleDownloadPDF} disabled={!invoiceCreated}>
-                <Download className="h-4 w-4 mr-1" /> PDF
-              </Button>
-              <Button
-                size="sm"
-                className="bg-accent-brand text-accent-brand-foreground"
-                onClick={handleSendInvoice}
-                disabled={!selectedCustomer || !hasPhone || payloadLines.length === 0 || submitting}
-              >
-                <Send className="h-4 w-4 mr-1" /> Send
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => {
-                  if (!selectedCustomer) {
-                    toast.error("Select a customer to send SMS.");
-                    return;
-                  }
-                  if (!hasPhone) {
-                    toast.error("Customer phone number is missing.");
-                    return;
-                  }
-                  setSmsTarget({ name: selectedCustomer?.name, phone: selectedCustomer?.phone });
-                  setSmsOpen(true);
-                }}
-                disabled={!invoiceCreated || !selectedCustomer || !hasPhone}
-              >
-                <Send className="h-4 w-4 mr-1" /> SMS
-              </Button>
+              {finished && <PaymentStatusBadge status={finished.status} />}
             </div>
+
+            <dl className="mt-4 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 border-y border-foreground/70 py-2.5 text-sm">
+              <dt className="text-muted-foreground">Invoice</dt>
+              <dd className="text-right">{finished?.id ?? "Numbered when created"}</dd>
+              <dt className="text-muted-foreground">Date</dt>
+              <dd className="text-right">
+                {formatDate(finished?.createdAt ?? new Date().toISOString())}
+              </dd>
+              <dt className="text-muted-foreground">Customer</dt>
+              <dd className="truncate text-right font-medium">
+                {finished?.customer ?? selectedCustomer?.name ?? "Not chosen yet"}
+              </dd>
+            </dl>
+
+            <ul className="max-h-72 divide-y divide-border overflow-y-auto">
+              {memoLines.length === 0 && (
+                <li className="py-6 text-center text-sm text-muted-foreground">
+                  Products you add will be listed here.
+                </li>
+              )}
+              {memoLines.map((line) => (
+                <li key={line.key} className="flex items-baseline justify-between gap-3 py-2.5">
+                  <div className="min-w-0">
+                    <div className="truncate">{line.name}</div>
+                    <div className="text-sm text-muted-foreground">
+                      {line.qty} × {formatCurrency(line.price)}
+                    </div>
+                  </div>
+                  <div className="shrink-0 font-medium">{formatCurrency(line.qty * line.price)}</div>
+                </li>
+              ))}
+            </ul>
+
+            <dl className="border-t border-foreground/70 pt-3 text-sm">
+              <div className="flex justify-between">
+                <dt className="text-muted-foreground">GST ({taxPercentLabel})</dt>
+                <dd>{formatCurrency(finished?.tax ?? tax)}</dd>
+              </div>
+              {paidAmount > 0 && (
+                <div className="mt-1 flex justify-between text-accent-brand">
+                  <dt>Paid{finished?.paymentMethod ? ` by ${finished.paymentMethod}` : ""}</dt>
+                  <dd>{formatCurrency(paidAmount)}</dd>
+                </div>
+              )}
+              <div className="mt-1 flex items-baseline justify-between">
+                <dt className="text-base font-medium">To pay</dt>
+                <dd className="figure text-3xl">{formatCurrency(remainingAmount)}</dd>
+              </div>
+            </dl>
+
+            {finished && isUnpaidInvoiceStatus(finished.status) && (
+              <div className="mt-4 flex gap-2">
+                <Select value={paymentMethod} onValueChange={setPaymentMethod}>
+                  <SelectTrigger className="w-28" aria-label="Payment method">
+                    <SelectValue placeholder="Paid by" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="Cash">Cash</SelectItem>
+                    <SelectItem value="UPI">UPI</SelectItem>
+                  </SelectContent>
+                </Select>
+                <Button
+                  className="flex-1 bg-accent-brand text-accent-brand-foreground hover:bg-accent-brand/90"
+                  onClick={() => void handleMarkAsPaid()}
+                  disabled={submitting}
+                >
+                  <Check /> Mark as paid
+                </Button>
+              </div>
+            )}
+
+            {finished && business && (
+              <div className="mt-4">
+                <InvoiceActions invoice={finished} business={business} customer={selectedCustomer} />
+              </div>
+            )}
+
+            {!finished && (
+              <Button
+                variant="outline"
+                className="mt-4 w-full"
+                onClick={handleSendInvoice}
+                disabled={
+                  !selectedCustomer ||
+                  !hasPhone ||
+                  payloadLines.length === 0 ||
+                  hasInvalidStock ||
+                  submitting
+                }
+              >
+                <Send /> Create and send on WhatsApp
+              </Button>
+            )}
 
             {showNextCustomer && (
-              <Button className="w-full mt-3" variant="secondary" onClick={resetForNextCustomer}>
-                <UserRound className="h-4 w-4 mr-2" /> Next Customer
+              <Button className="mt-3 w-full" variant="secondary" onClick={resetForNextCustomer}>
+                <UserRound /> Next customer
               </Button>
             )}
           </div>
@@ -1335,11 +1297,11 @@ function BillingPage() {
               />
             </div>
             <div className="space-y-2">
-              <Label>GST Number</Label>
-              <Textarea
+              <Label htmlFor="new-customer-gst">GST number</Label>
+              <Input
+                id="new-customer-gst"
                 value={customerForm.gstNumber ?? ""}
                 onChange={(e) => setCustomerForm((c) => ({ ...c, gstNumber: e.target.value.toUpperCase() }))}
-                rows={2}
               />
             </div>
             <div className="space-y-2">

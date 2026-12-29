@@ -27,7 +27,7 @@ export function LandingWorkflow() {
     <section id="workflow" className="py-20 md:py-28">
       <div className="mx-auto max-w-7xl px-4 md:px-8">
         <div className="mx-auto max-w-2xl text-center">
-          <p className="text-sm font-medium uppercase tracking-wider text-primary">How it works</p>
+          <p className="text-sm font-medium text-primary">How it works</p>
           <h2 className="mt-3 font-display text-3xl font-semibold tracking-tight md:text-4xl">
             Invoicing, inventory, and analytics connected by design
           </h2>
@@ -51,7 +51,7 @@ export function LandingWorkflow() {
                 <ArrowRight className="absolute -right-3 top-1/2 hidden h-5 w-5 -translate-y-1/2 text-muted-foreground lg:block" />
               )}
               <div className="mb-4 flex items-center justify-between">
-                <span className="text-xs font-semibold tracking-wider text-primary">
+                <span className="text-xs font-semibold text-primary">
                   STEP {step.step}
                 </span>
                 <div className="rounded-lg border border-border/70 bg-muted/40 p-2 text-primary">

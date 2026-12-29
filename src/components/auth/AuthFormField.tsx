@@ -21,21 +21,21 @@ export const AuthFormField = forwardRef<HTMLInputElement, AuthFormFieldProps>(
           ref={ref}
           id={fieldId}
           aria-invalid={Boolean(error)}
+          aria-describedby={error || hint ? `${fieldId}-help` : undefined}
           className={cn(
-            "flex h-11 w-full rounded-lg border bg-background px-3.5 text-sm shadow-sm transition-all",
+            "flex h-11 w-full rounded-md border bg-card px-3.5 text-base",
             "placeholder:text-muted-foreground",
-            "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20 focus-visible:border-primary/50",
             error
-              ? "border-destructive/70 focus-visible:border-destructive focus-visible:ring-destructive/15"
-              : "border-border/80 hover:border-border",
+              ? "border-destructive"
+              : "border-input",
             className,
           )}
           {...props}
         />
         {error ? (
-          <p className="text-xs text-destructive">{error}</p>
+          <p id={`${fieldId}-help`} className="text-sm text-destructive">{error}</p>
         ) : hint ? (
-          <p className="text-xs text-muted-foreground">{hint}</p>
+          <p id={`${fieldId}-help`} className="text-sm text-muted-foreground">{hint}</p>
         ) : null}
       </div>
     );

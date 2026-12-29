@@ -1,12 +1,14 @@
 import { cn } from "@/lib/utils";
 
 export function PageSection({
+  id,
   title,
   description,
   action,
   children,
   className,
 }: {
+  id?: string;
   title: string;
   description?: string;
   action?: React.ReactNode;
@@ -14,15 +16,15 @@ export function PageSection({
   className?: string;
 }) {
   return (
-    <div className={cn("glass-card rounded-2xl p-6", className)}>
-      <div className="flex items-start justify-between gap-4 mb-6">
-        <div>
-          <h3 className="font-display text-lg font-bold">{title}</h3>
-          {description && <p className="text-xs text-muted-foreground mt-0.5">{description}</p>}
+    <section id={id} className={cn("glass-card min-w-0 scroll-mt-20 rounded-xl p-4 md:p-5", className)}>
+      <div className="mb-4 flex items-start justify-between gap-4">
+        <div className="min-w-0">
+          <h2 className="text-lg font-semibold leading-tight">{title}</h2>
+          {description && <p className="mt-1 text-sm text-muted-foreground">{description}</p>}
         </div>
         {action}
       </div>
       {children}
-    </div>
+    </section>
   );
 }

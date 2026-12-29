@@ -11,6 +11,7 @@ export type AuthUser = {
   role: "owner" | "staff" | "admin";
   shopId: string;
   isVerified: boolean;
+  imageDataUrl?: string;
   onboardingCompleted: boolean;
   lastLogin?: string | null;
   dashboardLockEnabled?: boolean;

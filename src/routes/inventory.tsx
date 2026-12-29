@@ -263,15 +263,15 @@ function InventoryPage() {
   return (
     <DashboardLayout title="Inventory">
       <div className="space-y-6">
-        <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
-          <StatCard label="Total Products" value={String(items.length)} icon={Boxes} accent="primary" />
-          <StatCard label="Low Stock" value={String(low)} icon={AlertTriangle} accent="destructive" />
-          <StatCard label="Out of Stock" value={String(items.filter((i) => i.stock === 0).length)} icon={Package} accent="warning" />
-          <StatCard label="Expiring Soon" value={String(items.filter((i) => {
+        <div className="grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-5 max-lg:[&>*:last-child:nth-child(odd)]:col-span-2">
+          <StatCard label="Total products" value={String(items.length)} icon={Boxes} accent="primary" />
+          <StatCard label="Low stock" value={String(low)} icon={AlertTriangle} accent="destructive" />
+          <StatCard label="Out of stock" value={String(items.filter((i) => i.stock === 0).length)} icon={Package} accent="warning" />
+          <StatCard label="Expiring soon" value={String(items.filter((i) => {
             const status = getExpiryStatus(i.expiryDate);
             return status === "critical" || status === "expired";
           }).length)} icon={Calendar} accent="destructive" />
-          <StatCard label="Best Seller" value={bestSeller?.sold ? bestSeller.name : "No sales"} icon={TrendingUp} accent="emerald" />
+          <StatCard label="Best seller" value={bestSeller?.sold ? bestSeller.name : "No sales"} icon={TrendingUp} accent="emerald" />
         </div>
 
         {low > 0 && (
@@ -284,39 +284,39 @@ function InventoryPage() {
         )}
 
         <div className="glass-card rounded-2xl overflow-hidden">
-          <div className="p-5 border-b border-border flex flex-col sm:flex-row gap-3 sm:items-center sm:justify-between">
-            <div className="flex flex-col sm:flex-row gap-3 flex-1">
-              <div className="relative max-w-sm w-full">
+          <div className="flex flex-col gap-3 border-b border-border p-4 sm:flex-row sm:items-start sm:justify-between md:p-5">
+            <div className="grid flex-1 grid-cols-3 gap-2 sm:flex sm:flex-wrap sm:gap-3">
+              <div className="relative col-span-3 w-full sm:max-w-xs">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                <Input placeholder="Search products, SKU, or barcode" value={q} onChange={(e) => setQ(e.target.value)} className="pl-9" />
+                <Input placeholder="Search name, SKU or barcode" aria-label="Search products" value={q} onChange={(e) => setQ(e.target.value)} className="pl-9" />
               </div>
               <Select value={category} onValueChange={setCategory}>
-                <SelectTrigger className="w-full sm:w-40">
+                <SelectTrigger className="w-full sm:w-40" aria-label="Category">
                   <SelectValue placeholder="Category" />
                 </SelectTrigger>
                 <SelectContent>
                   {categories.map((c) => (
-                    <SelectItem key={c} value={c}>{c}</SelectItem>
+                    <SelectItem key={c} value={c}>{c === "All" ? "All categories" : c}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>
               <Select value={expiryFilter} onValueChange={setExpiryFilter}>
-                <SelectTrigger className="w-full sm:w-40">
+                <SelectTrigger className="w-full sm:w-36" aria-label="Expiry">
                   <SelectValue placeholder="Expiry" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="All">All Expiry</SelectItem>
+                  <SelectItem value="All">Any expiry</SelectItem>
                   <SelectItem value="expired">Expired</SelectItem>
                   <SelectItem value="critical">Expiring Soon (7d)</SelectItem>
                   <SelectItem value="warning">Expiring (30d)</SelectItem>
                 </SelectContent>
               </Select>
               <Select value={stockFilter} onValueChange={setStockFilter}>
-                <SelectTrigger className="w-full sm:w-40">
+                <SelectTrigger className="w-full sm:w-36" aria-label="Stock level">
                   <SelectValue placeholder="Stock" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="All">All Stock</SelectItem>
+                  <SelectItem value="All">Any stock</SelectItem>
                   <SelectItem value="low">Low Stock</SelectItem>
                   <SelectItem value="out">Out of Stock</SelectItem>
                   <SelectItem value="high">High Stock</SelectItem>
@@ -365,7 +365,7 @@ function InventoryPage() {
                         <select
                           value={form.defaultSupplier}
                           onChange={(event) => setForm((current) => ({ ...current, defaultSupplier: event.target.value }))}
-                          className="w-full bg-background border border-border px-3 h-9 rounded text-sm outline-none"
+                          className="h-9 w-full rounded-md border border-input bg-card px-3 text-sm"
                         >
                           <option value="">None</option>
                           {suppliers.map(s => (
@@ -390,34 +390,34 @@ function InventoryPage() {
           {loading ? <div className="p-6 text-sm text-muted-foreground">Loading inventory…</div> : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
-              <thead className="bg-secondary/50 text-xs uppercase tracking-wider text-muted-foreground">
+              <thead className="border-b border-border text-muted-foreground [&_th]:whitespace-nowrap [&_th]:font-normal">
                 <tr>
-                  <th className="text-left px-5 py-3 font-semibold">Product</th>
-                  <th className="text-left px-5 py-3 font-semibold hidden sm:table-cell">SKU</th>
-                  <th className="text-left px-5 py-3 font-semibold hidden md:table-cell">Category</th>
-                  <th className="text-left px-5 py-3 font-semibold hidden lg:table-cell">Barcode</th>
-                  <th className="text-left px-5 py-3 font-semibold hidden lg:table-cell">Expiry</th>
-                  <th className="text-right px-5 py-3 font-semibold">Stock</th>
-                  <th className="text-right px-5 py-3 font-semibold hidden sm:table-cell">Cost Price</th>
-                  <th className="text-right px-5 py-3 font-semibold">Selling Price</th>
-                  <th className="text-right px-5 py-3 font-semibold hidden lg:table-cell">Sold</th>
-                  <th className="text-right px-5 py-3 font-semibold">Actions</th>
+                  <th className="text-left px-4 py-2.5 font-semibold">Product</th>
+                  <th className="text-left px-4 py-2.5 font-semibold hidden sm:table-cell">SKU</th>
+                  <th className="text-left px-4 py-2.5 font-semibold hidden md:table-cell">Category</th>
+                  <th className="text-left px-4 py-2.5 font-semibold hidden lg:table-cell">Barcode</th>
+                  <th className="text-left px-4 py-2.5 font-semibold hidden lg:table-cell">Expiry</th>
+                  <th className="text-right px-4 py-2.5 font-semibold">Stock</th>
+                  <th className="text-right px-4 py-2.5 font-semibold hidden sm:table-cell">Cost</th>
+                  <th className="text-right px-4 py-2.5 font-semibold">Price</th>
+                  <th className="text-right px-4 py-2.5 font-semibold hidden lg:table-cell">Sold</th>
+                  <th className="px-5 py-3"><span className="sr-only">Actions</span></th>
                 </tr>
               </thead>
               <tbody>
                 {filtered.map((i) => {
                   const expiryStatus = getExpiryStatus(i.expiryDate);
                   return (
-                    <tr key={i.sku} className="border-t border-border hover:bg-secondary/40 transition">
-                      <td className="px-5 py-4 font-medium">{i.name}</td>
-                      <td className="px-5 py-4 text-muted-foreground font-mono text-xs hidden sm:table-cell">{i.sku}</td>
-                      <td className="px-5 py-4 hidden md:table-cell">
-                        <span className="px-2 py-0.5 rounded-md bg-primary/10 text-primary text-xs font-medium">{i.category}</span>
+                    <tr key={i.sku} className="border-t border-border transition-colors hover:bg-muted">
+                      <td className="px-4 py-3 font-medium">{i.name}</td>
+                      <td className="px-4 py-3 text-muted-foreground text-xs hidden sm:table-cell">{i.sku}</td>
+                      <td className="px-4 py-3 hidden md:table-cell">
+                        <span className="text-muted-foreground">{i.category}</span>
                       </td>
-                      <td className="px-5 py-4 text-muted-foreground font-mono text-xs hidden lg:table-cell">
+                      <td className="px-4 py-3 text-muted-foreground text-xs hidden lg:table-cell">
                         {i.barcode || "—"}
                       </td>
-                      <td className="px-5 py-4 hidden lg:table-cell">
+                      <td className="px-4 py-3 hidden lg:table-cell">
                         {i.expiryDate ? (
                           <div className="flex flex-col gap-1">
                             <span className="text-xs">{formatExpiryDate(i.expiryDate)}</span>
@@ -432,28 +432,28 @@ function InventoryPage() {
                         )}
                       </td>
                       <td className={cn(
-                        "px-5 py-4 text-right font-semibold",
+                        "px-4 py-3 text-right font-semibold",
                         i.stock === 0 && "text-destructive",
                         i.stock > 0 && i.stock <= lowStockThreshold && "text-destructive"
                       )}>
                         {i.stock === 0 ? (
                           <StatusBadge status="overdue" label="Out of stock" />
                         ) : i.stock <= lowStockThreshold ? (
-                          <span>{i.stock} · <StatusBadge status="pending" label="Low" /></span>
+                          <span className="inline-flex items-center gap-2"><StatusBadge status="pending" label="Low" /> {i.stock}</span>
                         ) : (
                           i.stock
                         )}
                       </td>
-                      <td className="px-5 py-4 text-right hidden sm:table-cell">{formatCurrency(i.costPrice ?? 0)}</td>
-                      <td className="px-5 py-4 text-right">{formatCurrency(i.price)}</td>
-                      <td className="px-5 py-4 text-right text-muted-foreground hidden lg:table-cell">{i.sold}</td>
-                      <td className="px-5 py-4 text-right">
-                        <div className="flex justify-end items-center gap-2">
-                          <Button variant="ghost" size="icon" onClick={() => openDeleteDialog(i)} className="h-8 w-8">
-                            <Trash2 className="h-4 w-4" />
+                      <td className="px-4 py-3 text-right hidden sm:table-cell">{formatCurrency(i.costPrice ?? 0)}</td>
+                      <td className="px-4 py-3 text-right">{formatCurrency(i.price)}</td>
+                      <td className="px-4 py-3 text-right text-muted-foreground hidden lg:table-cell">{i.sold}</td>
+                      <td className="px-4 py-3 text-right">
+                        <div className="-mr-2 flex justify-end">
+                          <Button variant="ghost" size="icon" onClick={() => openEditDialog(i)} aria-label={`Edit ${i.name}`}>
+                            <Pencil />
                           </Button>
-                          <Button variant="ghost" size="sm" onClick={() => openEditDialog(i)} className="h-8 px-3">
-                            <Pencil className="mr-1.5 h-3.5 w-3.5" /> Edit
+                          <Button variant="ghost" size="icon" onClick={() => openDeleteDialog(i)} aria-label={`Delete ${i.name}`} className="hover:text-destructive">
+                            <Trash2 />
                           </Button>
                         </div>
                       </td>
@@ -481,7 +481,7 @@ function InventoryPage() {
           </DialogHeader>
           <div className="space-y-4">
             <p className="text-sm text-muted-foreground">
-              Are you sure you want to delete {productToDelete?.name ?? "this product"}? This action cannot be undone.
+              {productToDelete?.name ?? "This product"} will be removed from your inventory. Past invoices keep it. This cannot be undone.
             </p>
           </div>
           <DialogFooter>
@@ -489,7 +489,7 @@ function InventoryPage() {
               Cancel
             </Button>
             <Button variant="destructive" onClick={handleDeleteProduct} disabled={deleting}>
-              {deleting ? "Deleting..." : "Delete"}
+              {deleting ? "Deleting…" : "Delete product"}
             </Button>
           </DialogFooter>
         </DialogContent>

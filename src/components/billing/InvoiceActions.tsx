@@ -137,7 +137,7 @@ export function InvoiceActions({
           onClick={() => void handleSendInvoice()}
         >
           <Send className="h-3.5 w-3.5 mr-1" />
-          {loadingAction === "send" ? "Sending…" : "Send Invoice"}
+          {loadingAction === "send" ? "Sending…" : "Send on WhatsApp"}
         </Button>
 
         {isUnpaid && (
@@ -150,7 +150,7 @@ export function InvoiceActions({
             onClick={() => void handleSendReminder()}
           >
             <MessageCircle className="h-3.5 w-3.5 mr-1" />
-            {loadingAction === "reminder" ? "Sending…" : "Send Reminder"}
+            {loadingAction === "reminder" ? "Sending…" : "Send reminder"}
           </Button>
         )}
 
@@ -194,17 +194,17 @@ export function InvoiceActions({
         <div className="rounded-lg border p-4 bg-muted/30 text-center">
           {qr.qrImageUrl ? (
             <div className="space-y-3">
-              <p className="font-semibold text-foreground">Scan & Pay</p>
+              <p className="font-semibold text-foreground">Scan to pay</p>
               <img
                 src={qr.qrImageUrl}
                 alt="UPI payment QR code"
-                className="mx-auto h-60 w-60 rounded-md border bg-white p-2"
+                className="mx-auto h-48 w-48 rounded-md border bg-white p-2"
               />
               <p className="text-xs text-muted-foreground">UPI ID: {business.upiId}</p>
             </div>
           ) : (
             <p className="text-sm text-muted-foreground">
-              Configure your Business UPI ID in Settings.
+              Add your UPI ID in Settings, under Business, to show a payment QR code here.
             </p>
           )}
         </div>

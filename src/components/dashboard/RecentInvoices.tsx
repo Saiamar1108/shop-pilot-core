@@ -1,34 +1,33 @@
 import { Link } from "@tanstack/react-router";
-import { ArrowRight } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { PaymentStatusBadge } from "@/components/billing/PaymentStatusBadge";
 import type { Invoice } from "@/lib/api";
 import { formatCurrency } from "@/lib/currency";
-import { PaymentStatusBadge } from "@/components/billing/PaymentStatusBadge";
+import { formatDate } from "@/lib/format-date";
 
 export function RecentInvoices({ invoices }: { invoices: Invoice[] }) {
   return (
-    <div className="space-y-2">
-      {invoices.map((inv) => (
-        <div
-          key={inv.id}
-          className="flex items-center gap-3 p-3 rounded-xl hover:bg-secondary/60 transition"
-        >
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2">
-              <span className="text-sm font-medium font-mono">{inv.id}</span>
-              <PaymentStatusBadge status={inv.status} />
+    <div>
+      <ul className="divide-y divide-border">
+        {invoices.map((invoice) => (
+          <li key={invoice.id} className="flex items-center gap-3 py-2.5">
+            <div className="min-w-0 flex-1">
+              <div className="truncate font-medium">{invoice.customer}</div>
+              <div className="truncate text-sm text-muted-foreground">
+                {invoice.id}, {formatDate(invoice.createdAt)}
+              </div>
             </div>
-            <div className="text-xs text-muted-foreground truncate">
-              {inv.customer} · {inv.items} items · {inv.date}
+            <PaymentStatusBadge status={invoice.status} />
+            <div className="w-20 shrink-0 text-right font-medium">
+              {formatCurrency(invoice.amount)}
             </div>
-          </div>
-          <div className="font-semibold text-sm shrink-0">{formatCurrency(inv.amount)}</div>
-        </div>
-      ))}
-      <Link to="/billing">
-        <Button variant="ghost" size="sm" className="w-full mt-2 text-muted-foreground">
-          View all invoices <ArrowRight className="h-4 w-4 ml-1" />
-        </Button>
+          </li>
+        ))}
+      </ul>
+      <Link
+        to="/invoices"
+        className="mt-3 inline-block font-medium text-primary underline-offset-4 hover:underline"
+      >
+        See all invoices
       </Link>
     </div>
   );

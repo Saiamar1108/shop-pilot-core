@@ -1,29 +1,6 @@
-import { motion } from "framer-motion";
-import { BarChart3, Package, Receipt, ShieldCheck } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { Zap } from "lucide-react";
 import type { ReactNode } from "react";
-
-const benefits = [
-  {
-    icon: Receipt,
-    title: "Faster billing workflows",
-    desc: "Create invoices, track payments, and share bills without leaving one workspace.",
-  },
-  {
-    icon: Package,
-    title: "Inventory that stays current",
-    desc: "Stock updates automatically as you sell, with alerts before items run out.",
-  },
-  {
-    icon: BarChart3,
-    title: "Owner-friendly analytics",
-    desc: "Understand sales, dues, and trends with dashboards designed for daily decisions.",
-  },
-  {
-    icon: ShieldCheck,
-    title: "Secure by default",
-    desc: "Enterprise-grade sessions, shop-scoped data, and reliable access controls.",
-  },
-];
 
 type AuthLayoutProps = {
   children: ReactNode;
@@ -31,76 +8,60 @@ type AuthLayoutProps = {
   subtitle: string;
 };
 
+const sampleItems = [
+  { name: "Aashirvaad Atta 5kg", qty: 1, price: 285 },
+  { name: "Tata Salt 1kg", qty: 2, price: 28 },
+  { name: "Fortune Sunflower Oil 1L", qty: 1, price: 145 },
+];
+const sampleTotal = sampleItems.reduce((sum, item) => sum + item.qty * item.price, 0);
+
 export function AuthLayout({ children, title, subtitle }: AuthLayoutProps) {
   return (
-    <div className="min-h-screen bg-muted/30 dark:bg-background">
-      <div className="grid min-h-screen lg:grid-cols-[1.05fr_1fr]">
-        <motion.aside
-          initial={{ opacity: 0, x: -16 }}
-          animate={{ opacity: 1, x: 0 }}
-          transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-          className="relative hidden overflow-hidden border-r border-border/80 bg-background lg:flex lg:flex-col lg:justify-between"
-        >
-          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_70%_60%_at_20%_0%,rgba(37,99,235,0.07),transparent)] dark:bg-[radial-gradient(ellipse_70%_60%_at_20%_0%,rgba(59,130,246,0.1),transparent)]" />
+    <div className="grid min-h-screen lg:grid-cols-2">
+      <aside className="hidden border-r border-border bg-secondary p-10 lg:flex lg:flex-col xl:p-14">
+        <Brand />
+        <div className="my-auto max-w-md py-10">
+          <h2 className="text-4xl font-semibold leading-[1.15]">{title}</h2>
+          <p className="mt-3 text-lg text-muted-foreground">{subtitle}</p>
 
-          <div className="relative p-10 xl:p-12">
-            <div className="flex items-center gap-2.5">
-              <div className="grid h-9 w-9 place-items-center rounded-lg bg-primary text-primary-foreground">
-                <span className="font-display text-sm font-bold">SP</span>
-              </div>
-              <span className="font-display text-lg font-semibold tracking-tight">
-                ShopPilot AI
-              </span>
-            </div>
-
-            <div className="mt-12 max-w-md">
-              <h1 className="font-display text-3xl font-semibold tracking-tight xl:text-4xl">
-                {title}
-              </h1>
-              <p className="mt-3 text-sm leading-relaxed text-muted-foreground xl:text-base">
-                {subtitle}
-              </p>
-            </div>
-
-            <div className="mt-10 space-y-4">
-              {benefits.map((benefit, index) => (
-                <motion.div
-                  key={benefit.title}
-                  initial={{ opacity: 0, y: 12 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.4, delay: 0.08 * index }}
-                  className="flex gap-3 rounded-xl border border-border/70 bg-card/80 p-4"
-                >
-                  <div className="rounded-lg border border-border/70 bg-muted/40 p-2 text-primary">
-                    <benefit.icon className="h-4 w-4" />
-                  </div>
-                  <div>
-                    <p className="text-sm font-semibold">{benefit.title}</p>
-                    <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                      {benefit.desc}
-                    </p>
-                  </div>
-                </motion.div>
+          <div className="cash-memo mr-2 mt-10 px-5 pb-5 pt-7" aria-hidden>
+            <div className="text-lg font-semibold">Your shop</div>
+            <ul className="mt-3 divide-y divide-border border-y border-foreground/70">
+              {sampleItems.map((item) => (
+                <li key={item.name} className="flex justify-between gap-3 py-2">
+                  <span>
+                    {item.name}
+                    <span className="ml-2 text-muted-foreground">× {item.qty}</span>
+                  </span>
+                  <span>₹{item.qty * item.price}</span>
+                </li>
               ))}
+            </ul>
+            <div className="mt-3 flex items-baseline justify-between">
+              <span className="font-medium">To pay</span>
+              <span className="figure text-3xl">₹{sampleTotal}</span>
             </div>
           </div>
-
-          <p className="relative px-10 pb-10 text-xs text-muted-foreground xl:px-12">
-            Built for retail and grocery operations.
-          </p>
-        </motion.aside>
-
-        <div className="flex items-center justify-center px-4 py-10 sm:px-6 lg:px-10">
-          <motion.div
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.45, delay: 0.05, ease: [0.22, 1, 0.36, 1] }}
-            className="w-full max-w-md"
-          >
-            {children}
-          </motion.div>
         </div>
-      </div>
+      </aside>
+
+      <main className="flex flex-col px-4 py-6 sm:px-6 lg:px-10">
+        <div className="lg:hidden">
+          <Brand />
+        </div>
+        <div className="m-auto w-full max-w-md py-8">{children}</div>
+      </main>
     </div>
+  );
+}
+
+function Brand() {
+  return (
+    <Link to="/" className="flex w-fit items-center gap-2.5">
+      <span className="grid h-8 w-8 place-items-center rounded-md bg-primary text-primary-foreground">
+        <Zap className="h-4 w-4" fill="currentColor" aria-hidden />
+      </span>
+      <span className="font-display text-base font-semibold">ShopPilot AI</span>
+    </Link>
   );
 }

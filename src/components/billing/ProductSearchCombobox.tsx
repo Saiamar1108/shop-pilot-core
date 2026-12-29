@@ -103,7 +103,7 @@ export function ProductSearchCombobox({
                       {product.sku} · {formatCurrency(product.price)}
                     </div>
                     <div
-                      className={`mt-1 inline-flex rounded-full border px-2 py-0.5 text-[11px] ${stockBadgeClass(product.stock)}`}
+                      className={`mt-1 inline-flex rounded-full border px-2 py-0.5 text-xs ${stockBadgeClass(product.stock)}`}
                     >
                       {product.stock} in stock
                     </div>

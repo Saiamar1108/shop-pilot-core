@@ -682,30 +682,30 @@ ShopPilot AI`;
   };
 
   return (
-    <DashboardLayout title="Purchase Orders">
+    <DashboardLayout title="Purchase orders">
       <div className="space-y-6">
         {/* Dashboard Stat Cards */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-4">
           <StatCard
-            label="Pending Orders"
+            label="Pending orders"
             value={loading ? "…" : dashboardStats.pendingPurchaseOrders}
             icon={Clock}
             accent="warning"
           />
           <StatCard
-            label="Awaiting Delivery"
+            label="Awaiting delivery"
             value={loading ? "…" : dashboardStats.ordersAwaitingDelivery}
             icon={Truck}
             accent="primary"
           />
           <StatCard
-            label="This Month Purchase"
+            label="This month purchase"
             value={loading ? "…" : formatCurrency(dashboardStats.thisMonthPurchases)}
             icon={TrendingUp}
             accent="emerald"
           />
           <StatCard
-            label="Total Purchase Value"
+            label="Total purchase value"
             value={loading ? "…" : formatCurrency(dashboardStats.totalPurchaseValue)}
             icon={DollarSign}
             accent="primary"
@@ -715,28 +715,29 @@ ShopPilot AI`;
         {/* Action triggers */}
         <div className="flex flex-wrap gap-3">
           <Button onClick={handleOpenAssistant} className="gradient-primary text-primary-foreground">
-            <Sparkles className="h-4 w-4 mr-1.5" /> Low Stock Assistant
+            <Sparkles className="h-4 w-4 mr-1.5" /> Order low stock
           </Button>
           <Button variant="outline" onClick={() => {
             setNewPoItems([{ product: "", quantity: 1, purchasePrice: 0.01, remarks: "" }]);
             setCreateOpen(true);
           }}>
-            <Plus className="h-4 w-4 mr-1" /> Add Purchase Order
+            <Plus className="h-4 w-4 mr-1" /> New purchase order
           </Button>
-          <Button variant="outline" onClick={handleSendAllPending} className="border-emerald-500 hover:bg-emerald-500/10 text-emerald-600">
-            <Send className="h-4 w-4 mr-1" /> Send All Pending
+          <Button variant="outline" onClick={handleSendAllPending}>
+            <Send /> Send all drafts on WhatsApp
           </Button>
         </div>
 
         {/* Filter panel */}
-        <PageSection title="Purchase Orders History" description="Manage, track, and filter current supply requests">
+        <PageSection title="All purchase orders">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
             <div>
-              <Label className="mb-1 block text-xs">Filter by Supplier</Label>
+              <Label className="mb-1 block text-xs">Supplier</Label>
               <select
+                aria-label="Supplier"
                 value={filterSupplier}
                 onChange={(e) => setFilterSupplier(e.target.value)}
-                className="w-full bg-background border border-border px-3 py-1.5 rounded text-sm outline-none"
+                className="h-9 w-full rounded-md border border-input bg-card px-3 text-sm"
               >
                 <option value="">All Suppliers</option>
                 {suppliers.map(s => (
@@ -745,11 +746,12 @@ ShopPilot AI`;
               </select>
             </div>
             <div>
-              <Label className="mb-1 block text-xs">Filter by Status</Label>
+              <Label className="mb-1 block text-xs">Status</Label>
               <select
+                aria-label="Status"
                 value={filterStatus}
                 onChange={(e) => setFilterStatus(e.target.value)}
-                className="w-full bg-background border border-border px-3 py-1.5 rounded text-sm outline-none"
+                className="h-9 w-full rounded-md border border-input bg-card px-3 text-sm"
               >
                 <option value="">All Statuses</option>
                 <option value="Draft">Draft</option>
@@ -761,14 +763,15 @@ ShopPilot AI`;
               </select>
             </div>
             <div>
-              <Label className="mb-1 block text-xs">Filter by Product Name/SKU</Label>
+              <Label className="mb-1 block text-xs">Product</Label>
               <div className="relative">
-                <Search className="absolute left-2.5 top-2 h-3.5 w-3.5 text-muted-foreground" />
+                <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
                 <Input
-                  placeholder="Enter name or SKU..."
+                  placeholder="Name or SKU"
+                  aria-label="Product name or SKU"
                   value={searchProduct}
                   onChange={(e) => setSearchProduct(e.target.value)}
-                  className="pl-8 h-8 text-xs"
+                  className="pl-8"
                 />
               </div>
             </div>
@@ -779,8 +782,8 @@ ShopPilot AI`;
           ) : filteredOrders.length === 0 ? (
             <EmptyState
               icon={ClipboardList}
-              title="No Purchase Orders found"
-              description="Create a manual PO or use the Low Stock Assistant."
+              title="No purchase orders yet"
+              description="Create one, or let Order low stock fill it in for you."
             />
           ) : (
             <div className="space-y-4">
@@ -791,7 +794,7 @@ ShopPilot AI`;
                   </span>
                   <div className="flex gap-2">
                     <Button size="xs" variant="outline" onClick={handleBulkWhatsApp}>
-                      <MessageSquare className="h-3 w-3 mr-1 text-emerald-500" /> WhatsApp
+                      <MessageSquare className="h-3 w-3 mr-1 text-accent-brand" /> WhatsApp
                     </Button>
                     <Button size="xs" variant="outline" onClick={handleBulkEmail}>
                       <Mail className="h-3 w-3 mr-1 text-primary" /> Email
@@ -814,11 +817,12 @@ ShopPilot AI`;
               
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
-                  <thead className="bg-secondary/50 text-xs uppercase tracking-wider text-muted-foreground">
+                  <thead className="border-b border-border text-muted-foreground [&_th]:whitespace-nowrap [&_th]:font-normal">
                     <tr>
-                      <th className="text-left px-5 py-3 font-semibold w-12">
+                      <th className="text-left px-4 py-2.5 font-semibold w-12">
                         <input
                           type="checkbox"
+                          aria-label="Select all purchase orders"
                           checked={filteredOrders.length > 0 && selectedPos.length === filteredOrders.length}
                           onChange={(e) => {
                             if (e.target.checked) {
@@ -830,22 +834,23 @@ ShopPilot AI`;
                           className="h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary"
                         />
                       </th>
-                      <th className="text-left px-5 py-3 font-semibold">PO Number</th>
-                      <th className="text-left px-5 py-3 font-semibold">Supplier</th>
-                      <th className="text-left px-5 py-3 font-semibold hidden md:table-cell">Date</th>
-                      <th className="text-right px-5 py-3 font-semibold">Amount</th>
-                      <th className="text-center px-5 py-3 font-semibold">Status</th>
-                      <th className="text-right px-5 py-3 font-semibold">Actions</th>
+                      <th className="text-left px-4 py-2.5 font-semibold">PO Number</th>
+                      <th className="text-left px-4 py-2.5 font-semibold">Supplier</th>
+                      <th className="text-left px-4 py-2.5 font-semibold hidden md:table-cell">Date</th>
+                      <th className="text-right px-4 py-2.5 font-semibold">Amount</th>
+                      <th className="text-center px-4 py-2.5 font-semibold">Status</th>
+                      <th className="text-right px-4 py-2.5 font-semibold">Actions</th>
                     </tr>
                   </thead>
                   <tbody>
                     {filteredOrders.map((o) => {
                       const id = o.id || o._id || "";
                       return (
-                        <tr key={id} className="border-t border-border hover:bg-secondary/40 transition">
-                          <td className="px-5 py-4 w-12">
+                        <tr key={id} className="border-t border-border transition-colors hover:bg-muted">
+                          <td className="px-4 py-3 w-12">
                             <input
                               type="checkbox"
+                              aria-label={`Select ${o.purchaseOrderNumber}`}
                               checked={selectedPos.includes(id)}
                               onChange={(e) => {
                                 if (e.target.checked) {
@@ -857,32 +862,32 @@ ShopPilot AI`;
                               className="h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary"
                             />
                           </td>
-                          <td className="px-5 py-4 font-mono font-medium">{o.purchaseOrderNumber}</td>
-                          <td className="px-5 py-4">{o.supplierName}</td>
-                          <td className="px-5 py-4 text-muted-foreground hidden md:table-cell">
+                          <td className="px-4 py-3 font-medium">{o.purchaseOrderNumber}</td>
+                          <td className="px-4 py-3">{o.supplierName}</td>
+                          <td className="px-4 py-3 text-muted-foreground hidden md:table-cell">
                             {o.createdAt ? new Date(o.createdAt).toLocaleDateString("en-IN") : "—"}
                           </td>
-                          <td className="px-5 py-4 text-right font-semibold">{formatCurrency(o.totalAmount)}</td>
-                          <td className="px-5 py-4 text-center">
+                          <td className="px-4 py-3 text-right font-semibold">{formatCurrency(o.totalAmount)}</td>
+                          <td className="px-4 py-3 text-center">
                             <div className="flex flex-col items-center gap-1">
                               <span className={`px-2 py-0.5 rounded text-xs font-bold ${
-                                o.status === "Received" ? "bg-emerald-500/10 text-emerald-500" :
+                                o.status === "Received" ? "bg-accent-brand/10 text-accent-brand" :
                                 o.status === "Partially Received" ? "bg-cyan-500/10 text-cyan-500" :
-                                o.status === "Confirmed" ? "bg-blue-500/10 text-blue-500" :
-                                o.status === "Sent" ? "bg-purple-500/10 text-purple-500" :
+                                o.status === "Confirmed" ? "bg-primary/10 text-primary" :
+                                o.status === "Sent" ? "bg-primary/10 text-primary" :
                                 o.status === "Cancelled" ? "bg-destructive/10 text-destructive" :
                                 "bg-secondary text-muted-foreground"
                               }`}>
                                 {o.status}
                               </span>
                               {isOverdue(o) && (
-                                <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-destructive/10 text-destructive animate-pulse">
+                                <span className="px-2 py-0.5 rounded text-xs font-bold bg-destructive/10 text-destructive">
                                   Overdue
                                 </span>
                               )}
                             </div>
                           </td>
-                          <td className="px-5 py-4 text-right">
+                          <td className="px-4 py-3 text-right">
                             <div className="flex justify-end items-center gap-2">
                               <Button size="sm" variant="outline" onClick={() => handleOpenDetail(id)}>
                                 View
@@ -890,13 +895,13 @@ ShopPilot AI`;
 
                               <DropdownMenu>
                                 <DropdownMenuTrigger asChild>
-                                  <Button size="sm" variant="ghost" className="h-8 w-8 p-0">
+                                  <Button aria-label={`More actions for ${o.purchaseOrderNumber}`} size="sm" variant="ghost" className="h-8 w-8 p-0">
                                     <MoreVertical className="h-4 w-4" />
                                   </Button>
                                 </DropdownMenuTrigger>
                                 <DropdownMenuContent align="end">
                                   <DropdownMenuItem onClick={() => handleSendWhatsApp(o)}>
-                                    <MessageSquare className="h-4 w-4 mr-2 text-emerald-500" />
+                                    <MessageSquare className="h-4 w-4 mr-2 text-accent-brand" />
                                     Send via WhatsApp
                                   </DropdownMenuItem>
                                   <DropdownMenuItem onClick={() => handleSendEmail(o)}>
@@ -904,7 +909,7 @@ ShopPilot AI`;
                                     Send via Email
                                   </DropdownMenuItem>
                                   <DropdownMenuItem onClick={() => handleMarkSent(o)}>
-                                    <CheckCheck className="h-4 w-4 mr-2 text-blue-500" />
+                                    <CheckCheck className="h-4 w-4 mr-2 text-primary" />
                                     Mark as Sent
                                   </DropdownMenuItem>
                                   <DropdownMenuSeparator />
@@ -937,7 +942,7 @@ ShopPilot AI`;
                                 <Button
                                   size="xs"
                                   variant="outline"
-                                  className="border-destructive hover:bg-destructive/10 text-destructive text-[10px] h-7 px-2"
+                                  className="border-destructive hover:bg-destructive/10 text-destructive text-xs h-7 px-2"
                                   onClick={() => handleSendReminder(o)}
                                 >
                                   Send Reminder
@@ -971,7 +976,7 @@ ShopPilot AI`;
               <div className="py-8 text-center text-muted-foreground">Running replenishment algorithms…</div>
             ) : recommendations.length === 0 ? (
               <div className="py-8 text-center text-muted-foreground">
-                <CheckCircle2 className="h-12 w-12 text-emerald-500 mx-auto mb-3 opacity-60" />
+                <CheckCircle2 className="h-12 w-12 text-accent-brand mx-auto mb-3 opacity-60" />
                 <p className="font-semibold text-foreground">Stock healthy!</p>
                 <p className="text-sm">No products are currently below their minimum stock threshold.</p>
               </div>
@@ -979,7 +984,7 @@ ShopPilot AI`;
               <div className="space-y-4">
                 <div className="border rounded-lg overflow-x-auto max-h-96">
                   <table className="w-full text-xs text-left">
-                    <thead className="bg-secondary/40 text-muted-foreground uppercase font-semibold">
+                    <thead className="bg-secondary/40 text-muted-foreground font-semibold">
                       <tr>
                         <th className="p-3 w-8">✓</th>
                         <th className="p-3">Product (Stock/Min)</th>
@@ -1002,7 +1007,7 @@ ShopPilot AI`;
                             </td>
                             <td className="p-3">
                               <div className="font-semibold">{r.product.name}</div>
-                              <div className="text-[10px] text-muted-foreground">
+                              <div className="text-xs text-muted-foreground">
                                 SKU: {r.product.sku} · Stock: <span className="font-medium text-destructive">{r.product.stock}</span> / Min: {r.product.minStock}
                               </div>
                             </td>
@@ -1018,7 +1023,7 @@ ShopPilot AI`;
                                 ))}
                               </select>
                               {r.suggestedSupplier && recSuppliers[key] === r.suggestedSupplier.id && (
-                                <div className="text-[9px] text-emerald-500 mt-0.5">
+                                <div className="text-xs text-accent-brand mt-0.5">
                                   Suggested ({r.suggestionSource})
                                 </div>
                               )}
@@ -1074,7 +1079,7 @@ ShopPilot AI`;
                 <select
                   value={newPoSupplier}
                   onChange={(e) => setNewPoSupplier(e.target.value)}
-                  className="w-full bg-background border border-border px-3 py-1.5 rounded text-sm outline-none"
+                  className="h-9 w-full rounded-md border border-input bg-card px-3 text-sm"
                   required
                 >
                   <option value="">Select Vendor Partner</option>
@@ -1086,7 +1091,7 @@ ShopPilot AI`;
 
               <div className="border rounded-lg p-3 space-y-2 bg-secondary/15">
                 <div className="flex justify-between items-center mb-2">
-                  <h4 className="font-semibold text-xs uppercase tracking-wider text-muted-foreground">Order Items</h4>
+                  <h4 className="font-semibold text-xs text-muted-foreground">Order Items</h4>
                   <Button type="button" size="sm" variant="outline" onClick={handleAddManualItem}>
                     <Plus className="h-3 w-3 mr-1" /> Add Product
                   </Button>
@@ -1099,7 +1104,7 @@ ShopPilot AI`;
                     {newPoItems.map((item, idx) => (
                       <div key={idx} className="grid grid-cols-12 gap-2 bg-background p-2 rounded border items-center">
                         <div className="col-span-4">
-                          <Label className="text-[10px] text-muted-foreground block mb-0.5">Product</Label>
+                          <Label className="text-xs text-muted-foreground block mb-0.5">Product</Label>
                           <select
                             value={item.product}
                             onChange={(e) => {
@@ -1124,7 +1129,7 @@ ShopPilot AI`;
                           </select>
                         </div>
                         <div className="col-span-2">
-                          <Label className="text-[10px] text-muted-foreground block mb-0.5">Qty</Label>
+                          <Label className="text-xs text-muted-foreground block mb-0.5">Qty</Label>
                           <Input
                             type="number"
                             min={1}
@@ -1138,7 +1143,7 @@ ShopPilot AI`;
                           />
                         </div>
                         <div className="col-span-2">
-                          <Label className="text-[10px] text-muted-foreground block mb-0.5">Price (₹)</Label>
+                          <Label className="text-xs text-muted-foreground block mb-0.5">Price (₹)</Label>
                           <Input
                             type="number"
                             step="any"
@@ -1153,7 +1158,7 @@ ShopPilot AI`;
                           />
                         </div>
                         <div className="col-span-3">
-                          <Label className="text-[10px] text-muted-foreground block mb-0.5">Remarks</Label>
+                          <Label className="text-xs text-muted-foreground block mb-0.5">Remarks</Label>
                           <Input
                             placeholder="Optional remark"
                             value={item.remarks}
@@ -1218,12 +1223,12 @@ ShopPilot AI`;
               <>
                 <DialogHeader>
                   <DialogTitle className="flex items-center justify-between mr-6">
-                    <span className="font-mono">{selectedPo.purchaseOrderNumber}</span>
+                    <span className="">{selectedPo.purchaseOrderNumber}</span>
                     <span className={`px-2 py-0.5 rounded text-xs font-bold ${
-                      selectedPo.status === "Received" ? "bg-emerald-500/10 text-emerald-500" :
+                      selectedPo.status === "Received" ? "bg-accent-brand/10 text-accent-brand" :
                       selectedPo.status === "Partially Received" ? "bg-cyan-500/10 text-cyan-500" :
-                      selectedPo.status === "Confirmed" ? "bg-blue-500/10 text-blue-500" :
-                      selectedPo.status === "Sent" ? "bg-purple-500/10 text-purple-500" :
+                      selectedPo.status === "Confirmed" ? "bg-primary/10 text-primary" :
+                      selectedPo.status === "Sent" ? "bg-primary/10 text-primary" :
                       selectedPo.status === "Cancelled" ? "bg-destructive/10 text-destructive" :
                       "bg-secondary text-muted-foreground"
                     }`}>
@@ -1259,15 +1264,15 @@ ShopPilot AI`;
                   {/* General details */}
                   <div className="grid grid-cols-2 gap-4 text-xs">
                     <div>
-                      <div className="text-muted-foreground font-medium uppercase tracking-wider mb-1">Expected Delivery Date</div>
+                      <div className="text-muted-foreground font-medium mb-1">Expected Delivery Date</div>
                       <div className="font-semibold">
                         {selectedPo.expectedDeliveryDate ? new Date(selectedPo.expectedDeliveryDate).toLocaleDateString("en-IN") : "No delivery date requested"}
                       </div>
                     </div>
                     {selectedPo.invoiceNumber && (
                       <div>
-                        <div className="text-muted-foreground font-medium uppercase tracking-wider mb-1">Supplier Invoice Ref</div>
-                        <div className="font-mono font-semibold">{selectedPo.invoiceNumber}</div>
+                        <div className="text-muted-foreground font-medium mb-1">Supplier Invoice Ref</div>
+                        <div className="font-semibold">{selectedPo.invoiceNumber}</div>
                       </div>
                     )}
                   </div>
@@ -1275,7 +1280,7 @@ ShopPilot AI`;
                   {/* PO items table */}
                   <div className="border rounded-lg overflow-x-auto">
                     <table className="w-full text-xs text-left">
-                      <thead className="bg-secondary/40 text-muted-foreground uppercase font-semibold">
+                      <thead className="bg-secondary/40 text-muted-foreground font-semibold">
                         <tr>
                           <th className="p-3">Product</th>
                           <th className="p-3 text-right">Unit Price</th>
@@ -1289,20 +1294,20 @@ ShopPilot AI`;
                           <tr key={idx} className="border-t hover:bg-secondary/20">
                             <td className="p-3">
                               <div className="font-medium">{item.productName}</div>
-                              <div className="text-[10px] text-muted-foreground font-mono">
+                              <div className="text-xs text-muted-foreground">
                                 SKU: {item.sku} {item.remarks ? `· (${item.remarks})` : ""}
                               </div>
                             </td>
                             <td className="p-3 text-right">{formatCurrency(item.purchasePrice)}</td>
                             <td className="p-3 text-right">{item.quantity} {item.unit || "units"}</td>
-                            <td className="p-3 text-right font-medium text-emerald-600">{item.receivedQuantity}</td>
+                            <td className="p-3 text-right font-medium text-accent-brand">{item.receivedQuantity}</td>
                             <td className="p-3 text-right font-semibold">
                               {formatCurrency(item.quantity * item.purchasePrice)}
                             </td>
                           </tr>
                         ))}
                         <tr className="border-t bg-secondary/15 font-semibold text-sm">
-                          <td colSpan={4} className="p-3 text-right uppercase tracking-wider text-xs">Total Amount</td>
+                          <td colSpan={4} className="p-3 text-right text-xs">Total Amount</td>
                           <td className="p-3 text-right">{formatCurrency(selectedPo.totalAmount)}</td>
                         </tr>
                       </tbody>
@@ -1311,7 +1316,7 @@ ShopPilot AI`;
 
                   {selectedPo.notes && (
                     <div className="bg-secondary/25 p-3 rounded-lg text-xs space-y-1">
-                      <div className="font-medium text-muted-foreground uppercase tracking-wider text-[10px]">Notes & Terms</div>
+                      <div className="font-medium text-muted-foreground text-xs">Notes & Terms</div>
                       <p className="text-foreground">{selectedPo.notes}</p>
                     </div>
                   )}
@@ -1345,7 +1350,7 @@ ShopPilot AI`;
 
               <div className="border rounded-lg overflow-x-auto max-h-80">
                 <table className="w-full text-xs text-left">
-                  <thead className="bg-secondary/40 text-muted-foreground uppercase font-semibold">
+                  <thead className="bg-secondary/40 text-muted-foreground font-semibold">
                     <tr>
                       <th className="p-3">Product</th>
                       <th className="p-3 w-28 text-right">Ordered / Rec'd</th>
@@ -1361,7 +1366,7 @@ ShopPilot AI`;
                         <tr key={key} className="border-t hover:bg-secondary/20">
                           <td className="p-3">
                             <div className="font-semibold">{item.productName}</div>
-                            <div className="text-[10px] text-muted-foreground">SKU: {item.sku}</div>
+                            <div className="text-xs text-muted-foreground">SKU: {item.sku}</div>
                           </td>
                           <td className="p-3 text-right font-medium">
                             {item.quantity} / {item.receivedQuantity}

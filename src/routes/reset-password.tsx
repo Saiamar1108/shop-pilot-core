@@ -81,29 +81,20 @@ function ResetPasswordPage() {
 
   return (
     <AuthLayout
-      title="Secure your account credentials"
-      subtitle="Define a strong, unique password to protect your ShopPilot store dashboard."
+      title="Set a new password"
+      subtitle="You will use it the next time you sign in."
     >
-      <div className="rounded-2xl border border-border/80 bg-card p-6 shadow-[0_16px_40px_-24px_rgba(15,23,42,0.18)] sm:p-8 dark:shadow-[0_16px_40px_-24px_rgba(0,0,0,0.45)]">
-        <div className="mb-6 lg:hidden">
-          <div className="flex items-center gap-2.5">
-            <div className="grid h-8 w-8 place-items-center rounded-lg bg-primary text-primary-foreground">
-              <span className="font-display text-sm font-bold">SP</span>
-            </div>
-            <span className="font-display text-base font-semibold">ShopPilot AI</span>
-          </div>
-        </div>
-
+      <div>
         {resetState === 0 && (
           <>
             <div className="mb-6">
-              <h2 className="font-display text-2xl font-semibold tracking-tight">Create New Password</h2>
+              <h1 className="text-3xl font-semibold">Create New Password</h1>
               <p className="mt-1 text-sm text-muted-foreground">
                 Define a new secure password containing numbers, letters, and special characters.
               </p>
             </div>
 
-            <form onSubmit={handleSubmit} className="space-y-4">
+            <form method="post" onSubmit={handleSubmit} className="space-y-4">
               <div className="space-y-2">
                 <Label htmlFor="password">New Password</Label>
                 <div className="relative">
@@ -155,37 +146,37 @@ function ResetPasswordPage() {
                 <p className="font-semibold text-muted-foreground mb-1">Password requirements:</p>
                 <div className="grid grid-cols-2 gap-x-4 gap-y-1.5">
                   <div className="flex items-center gap-1.5 text-muted-foreground">
-                    <span className={checks.length ? "text-emerald-500 font-bold" : "text-muted-foreground/50"}>
+                    <span className={checks.length ? "text-accent-brand font-bold" : "text-muted-foreground/50"}>
                       {checks.length ? "✓" : "○"}
                     </span>
                     <span className={checks.length ? "text-foreground" : ""}>Min 8 characters</span>
                   </div>
                   <div className="flex items-center gap-1.5 text-muted-foreground">
-                    <span className={checks.uppercase ? "text-emerald-500 font-bold" : "text-muted-foreground/50"}>
+                    <span className={checks.uppercase ? "text-accent-brand font-bold" : "text-muted-foreground/50"}>
                       {checks.uppercase ? "✓" : "○"}
                     </span>
                     <span className={checks.uppercase ? "text-foreground" : ""}>One uppercase letter</span>
                   </div>
                   <div className="flex items-center gap-1.5 text-muted-foreground">
-                    <span className={checks.lowercase ? "text-emerald-500 font-bold" : "text-muted-foreground/50"}>
+                    <span className={checks.lowercase ? "text-accent-brand font-bold" : "text-muted-foreground/50"}>
                       {checks.lowercase ? "✓" : "○"}
                     </span>
                     <span className={checks.lowercase ? "text-foreground" : ""}>One lowercase letter</span>
                   </div>
                   <div className="flex items-center gap-1.5 text-muted-foreground">
-                    <span className={checks.number ? "text-emerald-500 font-bold" : "text-muted-foreground/50"}>
+                    <span className={checks.number ? "text-accent-brand font-bold" : "text-muted-foreground/50"}>
                       {checks.number ? "✓" : "○"}
                     </span>
                     <span className={checks.number ? "text-foreground" : ""}>One number</span>
                   </div>
                   <div className="flex items-center gap-1.5 text-muted-foreground">
-                    <span className={checks.special ? "text-emerald-500 font-bold" : "text-muted-foreground/50"}>
+                    <span className={checks.special ? "text-accent-brand font-bold" : "text-muted-foreground/50"}>
                       {checks.special ? "✓" : "○"}
                     </span>
                     <span className={checks.special ? "text-foreground" : ""}>One special character</span>
                   </div>
                   <div className="flex items-center gap-1.5 text-muted-foreground">
-                    <span className={password && password === confirm ? "text-emerald-500 font-bold" : "text-muted-foreground/50"}>
+                    <span className={password && password === confirm ? "text-accent-brand font-bold" : "text-muted-foreground/50"}>
                       {password && password === confirm ? "✓" : "○"}
                     </span>
                     <span className={password && password === confirm ? "text-foreground" : ""}>Passwords match</span>
@@ -209,7 +200,7 @@ function ResetPasswordPage() {
 
         {resetState === 1 && (
           <div className="space-y-6 py-4 text-center">
-            <div className="mx-auto h-12 w-12 rounded-full bg-emerald-100 dark:bg-emerald-950/30 text-emerald-600 flex items-center justify-center animate-bounce">
+            <div className="mx-auto h-12 w-12 rounded-full bg-accent-brand/10 text-accent-brand flex items-center justify-center animate-bounce">
               <CheckCircle2 className="h-6 w-6" />
             </div>
 

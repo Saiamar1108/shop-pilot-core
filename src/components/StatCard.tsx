@@ -2,60 +2,67 @@ import { cn } from "@/lib/utils";
 import type { LucideIcon } from "lucide-react";
 import { TrendingUp, TrendingDown } from "lucide-react";
 
+const accents = {
+  primary: "text-muted-foreground",
+  emerald: "text-accent-brand",
+  warning: "text-warning",
+  destructive: "text-destructive",
+};
+
 export function StatCard({
   label,
-  value,
+  value: rawValue,
   change,
   icon: Icon,
   accent = "primary",
   comparisonLabel,
   id,
+  className,
 }: {
   label: string;
-  value: string;
+  value: string | number;
   change?: number;
   icon: LucideIcon;
-  accent?: "primary" | "emerald" | "warning" | "destructive";
+  accent?: keyof typeof accents;
   comparisonLabel?: string;
   id?: string;
+  className?: string;
 }) {
-  const accents = {
-    primary: "from-primary/15 to-primary/5 text-primary shadow-primary/20",
-    emerald: "from-accent-brand/15 to-accent-brand/5 text-accent-brand shadow-accent-brand/20",
-    warning: "from-warning/20 to-warning/5 text-warning shadow-warning/20",
-    destructive: "from-destructive/15 to-destructive/5 text-destructive shadow-destructive/20",
-  };
+  const value = String(rawValue);
   const up = (change ?? 0) >= 0;
+  // Names, such as a best-selling product, need smaller type than figures do.
+  const isText = !/\d/.test(value.slice(0, 3)) && value.length > 4;
+
   return (
-    <div id={id} className="glass-card card-hover rounded-2xl p-6">
-      <div className="flex items-start justify-between mb-5">
-        <div
-          className={cn(
-            "grid h-14 w-14 place-items-center rounded-2xl bg-gradient-to-br shadow-lg",
-            accents[accent],
-          )}
-        >
-          <Icon className="h-7 w-7" />
-        </div>
+    <div id={id} className={cn("glass-card min-w-0 rounded-xl px-4 py-3.5", className)}>
+      <div className="flex items-center gap-2 text-sm text-muted-foreground">
+        <Icon className={cn("h-4 w-4 shrink-0", accents[accent])} aria-hidden />
+        <span className="min-w-0 leading-tight">{label}</span>
         {change !== undefined && (
-          <div
+          <span
             className={cn(
-              "flex items-center gap-1.5 text-sm font-semibold px-3 py-1.5 rounded-full",
-              up ? "text-accent-brand bg-accent-brand/10" : "text-destructive bg-destructive/10",
+              "ml-auto flex shrink-0 items-center gap-1 text-xs font-medium",
+              up ? "text-accent-brand" : "text-destructive",
             )}
           >
-            {up ? <TrendingUp className="h-4.5 w-4.5" /> : <TrendingDown className="h-4.5 w-4.5" />}
+            {up ? <TrendingUp className="h-3.5 w-3.5" /> : <TrendingDown className="h-3.5 w-3.5" />}
             {Math.abs(change)}%
-          </div>
+          </span>
         )}
       </div>
-      <div className="text-3xl font-bold font-display tracking-tight">{value}</div>
-      <div className="flex items-baseline gap-2 mt-2">
-        <div className="text-base text-muted-foreground">{label}</div>
-        {comparisonLabel && (
-          <div className="text-xs text-muted-foreground/80">{comparisonLabel}</div>
+      <div
+        className={cn(
+          "mt-2",
+          isText
+            ? "line-clamp-2 text-base font-semibold leading-snug"
+            : "figure text-[1.375rem] sm:text-2xl",
         )}
+      >
+        {value}
       </div>
+      {comparisonLabel && (
+        <div className="mt-1 text-xs text-muted-foreground">{comparisonLabel}</div>
+      )}
     </div>
   );
 }

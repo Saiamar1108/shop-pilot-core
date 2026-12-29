@@ -6,7 +6,7 @@ const styles = {
   pending: "bg-warning/20 text-warning",
   partial: "bg-primary/15 text-primary",
   overdue: "bg-destructive/15 text-destructive",
-  sent: "bg-accent/30 text-accent-foreground",
+  sent: "bg-accent text-accent-foreground",
 };
 
 export function PaymentStatusBadge({ status }: { status: Invoice["status"] }) {
@@ -14,7 +14,7 @@ export function PaymentStatusBadge({ status }: { status: Invoice["status"] }) {
 
   return (
     <span
-      className={cn("text-[10px] font-semibold uppercase px-2 py-0.5 rounded-full", styles[status])}
+      className={cn("inline-flex shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium", styles[status])}
     >
       {label}
     </span>

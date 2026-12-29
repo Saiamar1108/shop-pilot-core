@@ -33,3 +33,14 @@ test("refreshing a private page does not redirect to login on the server", async
     assert.equal(response.status, 200, page);
   }
 });
+
+test("a password can never end up in the page address", async () => {
+  // Before React is running, the browser submits forms by itself. A form without
+  // method="post" would then put the email and password into the URL.
+  for (const page of ["/login", "/register"]) {
+    const html = await (await fetch(baseUrl + page)).text();
+
+    assert.match(html, /<form[^>]*method="post"/, page);
+    assert.match(html, /<button[^>]*(type="submit"[^>]*disabled|disabled[^>]*type="submit")/, page);
+  }
+});

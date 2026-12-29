@@ -13,7 +13,7 @@ export function LandingSocialProof() {
       <div className="mx-auto max-w-7xl px-4 md:px-8">
         <div className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
           <div className="max-w-xl">
-            <p className="text-sm font-medium uppercase tracking-wider text-primary">
+            <p className="text-sm font-medium text-primary">
               Business workspace
             </p>
             <h2 className="mt-3 font-display text-3xl font-semibold tracking-tight md:text-4xl">

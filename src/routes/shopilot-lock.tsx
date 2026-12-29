@@ -224,7 +224,7 @@ function ShopPilotLockPage() {
                 key={index}
                 className={`h-4.5 w-4.5 rounded-full border-2 transition-all duration-150 ${
                   isFilled
-                    ? "bg-primary border-primary scale-110 shadow-glow"
+                    ? "bg-primary border-primary scale-110"
                     : "border-muted-foreground/45 bg-transparent"
                 }`}
               />
@@ -426,7 +426,7 @@ function ShopPilotLockPage() {
                 </div>
 
                 {newPin && (
-                  <div className="text-[11px] space-y-1 p-2 rounded bg-secondary/30 border border-border/40 text-muted-foreground">
+                  <div className="text-xs space-y-1 p-2 rounded bg-secondary/30 border border-border/40 text-muted-foreground">
                     <div className="flex items-center gap-1.5">
                       <span>{newPin.length === 4 ? "✓" : "○"}</span>
                       <span>Exactly 4 digits</span>
@@ -467,7 +467,7 @@ function ShopPilotLockPage() {
 
             {recoveryStep === 3 && (
               <div className="space-y-6 text-center py-4">
-                <div className="mx-auto h-12 w-12 rounded-full bg-emerald-100 dark:bg-emerald-950/30 text-emerald-600 flex items-center justify-center animate-bounce">
+                <div className="mx-auto h-12 w-12 rounded-full bg-accent-brand/10 text-accent-brand flex items-center justify-center animate-bounce">
                   <span className="text-xl">✅</span>
                 </div>
                 <div className="space-y-2">

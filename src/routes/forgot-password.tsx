@@ -36,29 +36,20 @@ function ForgotPasswordPage() {
 
   return (
     <AuthLayout
-      title="Restore access to your workspace"
-      subtitle="Enter your email to receive a secure, single-use link. The recovery link will remain active for 15 minutes."
+      title="Get back into your shop"
+      subtitle="We email you a link to set a new password. It works once, for 15 minutes."
     >
-      <div className="rounded-2xl border border-border/80 bg-card p-6 shadow-[0_16px_40px_-24px_rgba(15,23,42,0.18)] sm:p-8 dark:shadow-[0_16px_40px_-24px_rgba(0,0,0,0.45)]">
-        <div className="mb-6 lg:hidden">
-          <div className="flex items-center gap-2.5">
-            <div className="grid h-8 w-8 place-items-center rounded-lg bg-primary text-primary-foreground">
-              <span className="font-display text-sm font-bold">SP</span>
-            </div>
-            <span className="font-display text-base font-semibold">ShopPilot AI</span>
-          </div>
-        </div>
-
+      <div>
         {!success ? (
           <>
             <div className="mb-6">
-              <h2 className="font-display text-2xl font-semibold tracking-tight">Forgot Password</h2>
+              <h1 className="text-3xl font-semibold">Forgot Password</h1>
               <p className="mt-1 text-sm text-muted-foreground">
                 Enter your registered email address. We&apos;ll send you a secure password reset link.
               </p>
             </div>
 
-            <form onSubmit={handleSubmit} className="space-y-4">
+            <form method="post" onSubmit={handleSubmit} className="space-y-4">
               <div className="space-y-2">
                 <Label htmlFor="email">Email Address</Label>
                 <div className="relative">
@@ -92,7 +83,7 @@ function ForgotPasswordPage() {
                   <p className="font-semibold text-primary">Development Mode Token:</p>
                   <Link
                     to={`/reset-password?token=${devToken}`}
-                    className="font-mono text-foreground hover:underline break-all block"
+                    className="text-foreground hover:underline break-all block"
                   >
                     http://localhost:5173/reset-password?token={devToken}
                   </Link>
@@ -111,7 +102,7 @@ function ForgotPasswordPage() {
           </>
         ) : (
           <div className="space-y-6 py-4 text-center">
-            <div className="mx-auto h-12 w-12 rounded-full bg-emerald-100 dark:bg-emerald-950/30 text-emerald-600 flex items-center justify-center animate-bounce">
+            <div className="mx-auto h-12 w-12 rounded-full bg-accent-brand/10 text-accent-brand flex items-center justify-center animate-bounce">
               <CheckCircle2 className="h-6 w-6" />
             </div>
             
@@ -129,7 +120,7 @@ function ForgotPasswordPage() {
                 <p className="font-semibold text-primary">Development Mode Token:</p>
                 <Link
                   to={`/reset-password?token=${devToken}`}
-                  className="font-mono text-foreground hover:underline break-all block"
+                  className="text-foreground hover:underline break-all block"
                   search={{ token: devToken }}
                 >
                   http://localhost:5173/reset-password?token={devToken}

@@ -53,9 +53,9 @@ import {
   getMostPurchasedProducts,
   getTopUnpaidCustomers,
   isBestCustomer,
-  downloadInvoicePDF,
 } from "@/lib/invoice";
 import { toast } from "sonner";
+import { formatDate } from "@/lib/format-date";
 import { requireAuth } from "@/lib/auth-guard";
 
 export const Route = createFileRoute("/invoices")({
@@ -65,6 +65,8 @@ export const Route = createFileRoute("/invoices")({
   component: InvoicesPage,
 });
 
+const PAGE_SIZE = 25;
+
 function InvoicesPage() {
   const navigate = useNavigate();
   const [invoices, setInvoices] = useState<Invoice[]>([]);
@@ -73,6 +75,7 @@ function InvoicesPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [status, setStatus] = useState("all");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
@@ -220,9 +223,8 @@ function InvoicesPage() {
   const handleRepeatInvoice = (invoice: Invoice) => {
     navigate({
       to: "/billing",
-      search: { repeatCustomer: invoice.customerId },
+      search: { repeatInvoice: invoice.id },
     });
-    toast.message("Opening billing for repeat order");
   };
 
   const handleExportCsv = () => {
@@ -230,24 +232,10 @@ function InvoicesPage() {
     toast.success("Invoice report exported as CSV");
   };
 
-  const handleExportPdf = async () => {
-    if (!business || filtered.length === 0) return;
-    try {
-      await downloadInvoicePDF({
-        invoice: filtered[0],
-        business,
-        customerName: filtered[0].customer,
-      });
-      toast.success("Sample invoice PDF downloaded. Export full report from each invoice.");
-    } catch {
-      toast.error("Unable to export PDF");
-    }
-  };
-
   return (
     <DashboardLayout title="Invoices">
       <div className="space-y-6">
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-4">
           <StatCard
             label="Invoices"
             value={loading ? "…" : filtered.length.toLocaleString("en-IN")}
@@ -255,7 +243,7 @@ function InvoicesPage() {
             accent="primary"
           />
           <StatCard
-            label="Total Billed"
+            label="Total billed"
             value={loading ? "…" : formatCurrency(totals.totalBilled)}
             icon={Wallet}
             accent="emerald"
@@ -280,56 +268,9 @@ function InvoicesPage() {
           </div>
         )}
 
-        <div className="grid lg:grid-cols-2 gap-6">
-          <PageSection title="Top Unpaid Customers" description="Highest outstanding balances">
-            {topUnpaid.length === 0 ? (
-              <EmptyState
-                icon={AlertTriangle}
-                title={loading ? "Loading invoices..." : "No payments yet."}
-                description={loading ? "" : "Outstanding balances will appear here once invoices start to be paid."}
-              />
-            ) : (
-              <div className="space-y-2">
-                {topUnpaid.map((row) => (
-                  <div key={row.id} className="flex justify-between rounded-lg border p-3 text-sm">
-                    <span className="font-medium">{row.name}</span>
-                    <span className="text-destructive font-semibold">
-                      {formatCurrency(row.pendingAmount)} · {row.invoiceCount} inv.
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </PageSection>
-
-          <PageSection title="Most Purchased Products" description="From filtered invoices">
-            {topProducts.length === 0 ? (
-              <EmptyState
-                icon={Receipt}
-                title={loading ? "Loading invoices..." : "Generate your first invoice."}
-                description={loading ? "" : "Once invoices are created, your most purchased products will appear here."}
-              />
-            ) : (
-              <div className="space-y-2">
-                {topProducts.map((product) => (
-                  <div
-                    key={product.name}
-                    className="flex justify-between rounded-lg border p-3 text-sm"
-                  >
-                    <span>{product.name}</span>
-                    <span className="font-medium">
-                      {product.units} units · {formatCurrency(product.revenue)}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </PageSection>
-        </div>
-
-        <PageSection title="Invoice History" description={`${filtered.length} invoices`}>
-          <div className="grid md:grid-cols-4 gap-3 mb-5">
-            <div className="md:col-span-2">
+        <PageSection title="All invoices" description={`${filtered.length} ${filtered.length === 1 ? "invoice" : "invoices"}`}>
+          <div className="mb-5 grid grid-cols-2 items-end gap-3 lg:grid-cols-[minmax(0,2fr)_repeat(3,minmax(0,1fr))_auto]">
+            <div className="col-span-2 lg:col-span-1">
               <Label htmlFor="invoice-search" className="mb-2 block">
                 Search
               </Label>
@@ -356,25 +297,17 @@ function InvoicesPage() {
                 </SelectContent>
               </Select>
             </div>
-            <div className="flex gap-2 items-end">
-              <Button variant="outline" size="sm" onClick={handleExportCsv}>
-                <Download className="h-4 w-4 mr-1" /> CSV
-              </Button>
-              <Button variant="outline" size="sm" onClick={() => void handleExportPdf()}>
-                <Download className="h-4 w-4 mr-1" /> PDF
-              </Button>
-            </div>
-          </div>
-
-          <div className="grid md:grid-cols-2 gap-3 mb-5">
             <div>
-              <Label className="mb-2 block">From date</Label>
-              <Input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
+              <Label htmlFor="invoice-from" className="mb-2 block">From</Label>
+              <Input id="invoice-from" type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
             </div>
             <div>
-              <Label className="mb-2 block">To date</Label>
-              <Input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
+              <Label htmlFor="invoice-to" className="mb-2 block">To</Label>
+              <Input id="invoice-to" type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
             </div>
+            <Button variant="outline" onClick={handleExportCsv}>
+              <Download /> Export CSV
+            </Button>
           </div>
 
           {loading ? (
@@ -382,14 +315,18 @@ function InvoicesPage() {
           ) : filtered.length === 0 ? (
             <EmptyState
               icon={Receipt}
-              title="Generate your first invoice."
-              description="Your invoice history will appear here as soon as you send your first bill."
-              actionLabel="Create First Invoice"
+              title={invoices.length === 0 ? "No invoices yet" : "No invoice matches"}
+              description={
+                invoices.length === 0
+                  ? "Every invoice you create is kept here."
+                  : "Try a different name, status or date."
+              }
+              actionLabel="Create an invoice"
               onAction={() => navigate({ to: "/billing" })}
             />
           ) : (
-            <div className="space-y-3">
-              {filtered.map((invoice) => {
+            <div className="-mx-4 divide-y divide-border border-t border-border md:-mx-5">
+              {filtered.slice(0, visibleCount).map((invoice) => {
                 const customer = customerMap.get(invoice.customerId);
                 const outstanding = getInvoiceOutstanding(invoice);
                 const profit = calculateInvoiceProfit(invoice);
@@ -399,82 +336,74 @@ function InvoicesPage() {
                 return (
                   <div
                     key={invoice.id}
-                    className="rounded-xl border border-border/60 bg-card overflow-hidden"
+                    className={isExpanded ? "bg-muted" : undefined}
                   >
-                    <div className="p-4 flex flex-col lg:flex-row lg:items-center gap-3">
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 md:px-5">
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-mono text-sm">{invoice.id}</span>
+                          <span className="font-medium">{invoice.customer}</span>
                           <PaymentStatusBadge status={invoice.status} />
                           {duplicateIds.has(invoice.id) && (
-                            <span className="text-[10px] font-semibold uppercase px-2 py-0.5 rounded-full bg-warning/20 text-warning inline-flex items-center gap-1">
+                            <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-warning/20 text-warning inline-flex items-center gap-1">
                               <AlertTriangle className="h-3 w-3" /> Possible duplicate
                             </span>
                           )}
                           {customer && isBestCustomer(customer) && (
-                            <span className="text-[10px] font-semibold uppercase px-2 py-0.5 rounded-full bg-accent-brand/15 text-accent-brand inline-flex items-center gap-1">
+                            <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-accent-brand/15 text-accent-brand inline-flex items-center gap-1">
                               <Star className="h-3 w-3" /> VIP
                             </span>
                           )}
                         </div>
-                        <div className="text-sm font-medium mt-1">{invoice.customer}</div>
-                        <div className="text-xs text-muted-foreground mt-1">
-                          Created: {invoice.date} · Due: {invoice.dueDate} · {invoice.items} item
-                          {invoice.items === 1 ? "" : "s"}
-                        </div>
-                        <div className="text-xs text-muted-foreground mt-0.5">
-                          Profit: {profit === null ? "Profit unavailable for historical invoices." : formatCurrency(profit)} · Paid: {invoice.paidAt || "—"}
+                        <div className="mt-0.5 text-sm text-muted-foreground">
+                          {invoice.id}, {formatDate(invoice.createdAt)}
+                          {isUnpaid && `, due ${formatDate(invoice.dueDate)}`}
                         </div>
                       </div>
 
                       <div className="text-right shrink-0">
-                        <div className="text-sm font-semibold">
-                          {formatCurrency(invoice.amount)}
-                        </div>
-                        <div className="text-xs text-muted-foreground">
-                          Collected: {formatCurrency(invoice.paidAmount)}
-                        </div>
-                        <div className="text-xs text-muted-foreground">
-                          Pending: {formatCurrency(outstanding)}
-                        </div>
+                        <div className="font-medium">{formatCurrency(invoice.amount)}</div>
+                        {isUnpaid && outstanding < invoice.amount && (
+                          <div className="text-sm text-destructive">
+                            {formatCurrency(outstanding)} left
+                          </div>
+                        )}
                       </div>
 
-                      <div className="flex flex-wrap gap-2 shrink-0">
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          onClick={() => setExpandedId(isExpanded ? null : invoice.id)}
-                        >
-                          {isExpanded ? (
-                            <ChevronUp className="h-4 w-4" />
-                          ) : (
-                            <ChevronDown className="h-4 w-4" />
-                          )}
-                        </Button>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          onClick={() => handleRepeatInvoice(invoice)}
-                        >
-                          <Copy className="h-3.5 w-3.5 mr-1" /> Repeat
-                        </Button>
+                      <div className="flex w-full shrink-0 gap-1 sm:w-auto sm:min-w-60 sm:justify-end">
                         {isUnpaid && (
                           <Button
                             type="button"
                             size="sm"
+                            variant="outline"
                             disabled={updatingInvoiceId === invoice.id}
                             onClick={() => void handleMarkPaid(invoice.id)}
                           >
-                            Mark Paid
+                            Mark paid
                           </Button>
                         )}
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => handleRepeatInvoice(invoice)}
+                        >
+                          <Copy /> Repeat
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          aria-expanded={isExpanded}
+                          aria-label={`Details of ${invoice.id}`}
+                          onClick={() => setExpandedId(isExpanded ? null : invoice.id)}
+                        >
+                          Details {isExpanded ? <ChevronUp /> : <ChevronDown />}
+                        </Button>
                       </div>
                     </div>
 
                     {isExpanded && business && (
-                      <div className="border-t p-4 space-y-4 bg-muted/20">
+                      <div className="space-y-4 px-4 pb-5 md:px-5">
                         <InvoiceActions
                           invoice={invoice}
                           business={business}
@@ -493,7 +422,7 @@ function InvoicesPage() {
                                 >
                                   <div>
                                     <span>
-                                      {entry.date} · {entry.method}
+                                      {formatDate(entry.paidAt ?? entry.date)}, {entry.method}
                                     </span>
                                     {entry.note && (
                                       <p className="text-xs text-muted-foreground mt-0.5">
@@ -586,8 +515,15 @@ function InvoicesPage() {
                           </div>
                         )}
 
+                        <p className="text-sm text-muted-foreground">
+                          {profit === null
+                            ? "Profit is not known, because a product had no cost price."
+                            : `Profit ${formatCurrency(profit)}.`}
+                          {invoice.paidAt && ` Last paid ${formatDate(invoice.paidAt)}.`}
+                        </p>
+
                         <div>
-                          <h4 className="text-sm font-semibold mb-2">Line Items</h4>
+                          <h4 className="text-sm font-semibold mb-2">Products</h4>
                           <div className="space-y-1 text-sm">
                             {invoice.lineItems.map((item, index) => (
                               <div
@@ -607,9 +543,64 @@ function InvoicesPage() {
                   </div>
                 );
               })}
+              {filtered.length > visibleCount && (
+                <div className="px-5 pt-4 text-center">
+                  <Button variant="outline" onClick={() => setVisibleCount((n) => n + PAGE_SIZE)}>
+                    Show {Math.min(PAGE_SIZE, filtered.length - visibleCount)} more of{" "}
+                    {filtered.length - visibleCount}
+                  </Button>
+                </div>
+              )}
             </div>
           )}
         </PageSection>
+
+        <div className="grid lg:grid-cols-2 gap-6">
+          <PageSection title="Top unpaid customers">
+            {topUnpaid.length === 0 ? (
+              <EmptyState
+                icon={AlertTriangle}
+                title={loading ? "Loading invoices..." : "No payments yet."}
+                description={loading ? "" : "Outstanding balances will appear here once invoices start to be paid."}
+              />
+            ) : (
+              <div className="-my-1 divide-y divide-border">
+                {topUnpaid.map((row) => (
+                  <div key={row.id} className="flex justify-between gap-3 py-2.5">
+                    <span className="font-medium">{row.name}</span>
+                    <span className="text-destructive font-semibold">
+                      {formatCurrency(row.pendingAmount)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </PageSection>
+
+          <PageSection title="Most purchased products" description="In the invoices shown above">
+            {topProducts.length === 0 ? (
+              <EmptyState
+                icon={Receipt}
+                title={loading ? "Loading invoices..." : "Generate your first invoice."}
+                description={loading ? "" : "Once invoices are created, your most purchased products will appear here."}
+              />
+            ) : (
+              <div className="-my-1 divide-y divide-border">
+                {topProducts.map((product) => (
+                  <div
+                    key={product.name}
+                    className="flex justify-between gap-3 py-2.5"
+                  >
+                    <span>{product.name}</span>
+                    <span className="font-medium">
+                      {product.units} sold, {formatCurrency(product.revenue)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </PageSection>
+        </div>
       </div>
     </DashboardLayout>
   );

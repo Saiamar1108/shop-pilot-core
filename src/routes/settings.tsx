@@ -449,18 +449,7 @@ function SettingsPage() {
 
   return (
     <DashboardLayout title="Settings">
-      <div className="space-y-6 max-w-6xl mx-auto pb-12">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-border/40 pb-5">
-          <div>
-            <h1 className="text-3xl font-bold tracking-tight bg-gradient-to-r from-foreground to-foreground/75 bg-clip-text text-transparent">
-              Settings
-            </h1>
-            <p className="text-muted-foreground mt-1">
-              Configure personal profile credentials, business parameters, alerts notifications, and preferences.
-            </p>
-          </div>
-        </div>
-
+      <div className="max-w-5xl">
         {loading ? (
           <div className="grid gap-6 md:grid-cols-[220px_1fr]">
             <div className="space-y-2">
@@ -484,9 +473,10 @@ function SettingsPage() {
                   <button
                     key={item.id}
                     onClick={() => setActiveTab(item.id)}
-                    className={`flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-all duration-200 shrink-0 text-left cursor-pointer ${
+                    aria-current={isActive ? "true" : undefined}
+                    className={`flex items-center gap-3 px-3 py-2 rounded-md text-[15px] transition-colors shrink-0 text-left cursor-pointer ${
                       isActive
-                        ? "bg-primary text-primary-foreground shadow-glow hover:bg-primary/95"
+                        ? "bg-accent font-medium text-accent-foreground"
                         : "text-muted-foreground hover:bg-muted hover:text-foreground"
                     }`}
                   >
@@ -1082,51 +1072,51 @@ function SettingsPage() {
                               <div className="font-semibold text-muted-foreground mb-1">Password Requirements:</div>
                               <div className="grid gap-1.5 sm:grid-cols-2">
                                 <div className="flex items-center gap-1.5">
-                                  <span className={isMinLength ? "text-emerald-500 font-bold" : "text-muted-foreground"}>
+                                  <span className={isMinLength ? "text-accent-brand font-bold" : "text-muted-foreground"}>
                                     {isMinLength ? "✓" : "○"}
                                   </span>
-                                  <span className={isMinLength ? "text-emerald-600 dark:text-emerald-400 font-medium" : "text-muted-foreground"}>
+                                  <span className={isMinLength ? "text-accent-brand font-medium" : "text-muted-foreground"}>
                                     Minimum 8 characters
                                   </span>
                                 </div>
                                 <div className="flex items-center gap-1.5">
-                                  <span className={hasUpper ? "text-emerald-500 font-bold" : "text-muted-foreground"}>
+                                  <span className={hasUpper ? "text-accent-brand font-bold" : "text-muted-foreground"}>
                                     {hasUpper ? "✓" : "○"}
                                   </span>
-                                  <span className={hasUpper ? "text-emerald-600 dark:text-emerald-400 font-medium" : "text-muted-foreground"}>
+                                  <span className={hasUpper ? "text-accent-brand font-medium" : "text-muted-foreground"}>
                                     At least 1 uppercase letter
                                   </span>
                                 </div>
                                 <div className="flex items-center gap-1.5">
-                                  <span className={hasLower ? "text-emerald-500 font-bold" : "text-muted-foreground"}>
+                                  <span className={hasLower ? "text-accent-brand font-bold" : "text-muted-foreground"}>
                                     {hasLower ? "✓" : "○"}
                                   </span>
-                                  <span className={hasLower ? "text-emerald-600 dark:text-emerald-400 font-medium" : "text-muted-foreground"}>
+                                  <span className={hasLower ? "text-accent-brand font-medium" : "text-muted-foreground"}>
                                     At least 1 lowercase letter
                                   </span>
                                 </div>
                                 <div className="flex items-center gap-1.5">
-                                  <span className={hasNum ? "text-emerald-500 font-bold" : "text-muted-foreground"}>
+                                  <span className={hasNum ? "text-accent-brand font-bold" : "text-muted-foreground"}>
                                     {hasNum ? "✓" : "○"}
                                   </span>
-                                  <span className={hasNum ? "text-emerald-600 dark:text-emerald-400 font-medium" : "text-muted-foreground"}>
+                                  <span className={hasNum ? "text-accent-brand font-medium" : "text-muted-foreground"}>
                                     At least 1 number
                                   </span>
                                 </div>
                                 <div className="flex items-center gap-1.5">
-                                  <span className={hasSpec ? "text-emerald-500 font-bold" : "text-muted-foreground"}>
+                                  <span className={hasSpec ? "text-accent-brand font-bold" : "text-muted-foreground"}>
                                     {hasSpec ? "✓" : "○"}
                                   </span>
-                                  <span className={hasSpec ? "text-emerald-600 dark:text-emerald-400 font-medium" : "text-muted-foreground"}>
+                                  <span className={hasSpec ? "text-accent-brand font-medium" : "text-muted-foreground"}>
                                     At least 1 special character
                                   </span>
                                 </div>
                                 {passwordForm.confirmPassword && (
                                   <div className="flex items-center gap-1.5">
-                                    <span className={isMatching ? "text-emerald-500 font-bold" : "text-muted-foreground"}>
+                                    <span className={isMatching ? "text-accent-brand font-bold" : "text-muted-foreground"}>
                                       {isMatching ? "✓" : "○"}
                                     </span>
-                                    <span className={isMatching ? "text-emerald-600 dark:text-emerald-400 font-medium" : "text-muted-foreground"}>
+                                    <span className={isMatching ? "text-accent-brand font-medium" : "text-muted-foreground"}>
                                       Passwords match
                                     </span>
                                   </div>

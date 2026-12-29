@@ -8,8 +8,8 @@
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
-  --radius-2xl: calc(var(--radius) + 8px);
+  --radius-xl: calc(var(--radius) + 2px);
+  --radius-2xl: calc(var(--radius) + 2px);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -39,112 +39,112 @@
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-border: var(--sidebar-border);
-  --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
-  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Anek Latin", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Anek Latin", ui-sans-serif, system-ui, sans-serif;
 }
 
 :root {
-  --radius: 0.75rem;
-  --background: oklch(0.995 0.003 250);
-  --foreground: oklch(0.18 0.04 260);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.18 0.04 260);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.18 0.04 260);
+  /*
+   * Colours come from the paper a shop already runs on: the carbon sheet in a
+   * bill book, and the bahi-khata ledger. Red always means money owed or a
+   * destructive action, green always means money received.
+   */
+  --radius: 0.5rem;
+  --background: #f4f6fa;
+  --foreground: #1a2038;
+  --card: #ffffff;
+  --card-foreground: #1a2038;
+  --popover: #ffffff;
+  --popover-foreground: #1a2038;
 
-  /* Royal Blue #2563EB */
-  --primary: oklch(0.549 0.222 262);
-  --primary-foreground: oklch(0.99 0.005 250);
-  --primary-glow: oklch(0.65 0.19 258);
+  /* Carbon-paper indigo */
+  --primary: #2b3c9e;
+  --primary-foreground: #ffffff;
+  --primary-glow: #2b3c9e;
 
-  /* Emerald #10B981 */
-  --accent-brand: oklch(0.7 0.16 165);
-  --accent-brand-foreground: oklch(0.99 0.005 250);
+  /* Money received */
+  --accent-brand: #1c7349;
+  --accent-brand-foreground: #ffffff;
+  --success: #1c7349;
+  --success-foreground: #ffffff;
 
-  --secondary: oklch(0.965 0.01 250);
-  --secondary-foreground: oklch(0.22 0.04 260);
-  --muted: oklch(0.965 0.01 250);
-  --muted-foreground: oklch(0.5 0.03 258);
-  --accent: oklch(0.955 0.02 258);
-  --accent-foreground: oklch(0.549 0.222 262);
-  --destructive: oklch(0.61 0.22 25);
-  --destructive-foreground: oklch(0.99 0.005 250);
-  --success: oklch(0.7 0.16 165);
-  --success-foreground: oklch(0.99 0.005 250);
-  --warning: oklch(0.78 0.16 75);
-  --warning-foreground: oklch(0.2 0.04 260);
-  --border: oklch(0.92 0.012 258);
-  --input: oklch(0.92 0.012 258);
-  --ring: oklch(0.549 0.222 262);
-  --sidebar: oklch(1 0 0);
-  --sidebar-foreground: oklch(0.28 0.03 260);
-  --sidebar-border: oklch(0.93 0.012 258);
+  --secondary: #e9ecf4;
+  --secondary-foreground: #1a2038;
+  --muted: #eef1f7;
+  --muted-foreground: #565f7a;
+  --accent: #e6e9f7;
+  --accent-foreground: #2b3c9e;
 
-  --gradient-hero: linear-gradient(135deg, oklch(0.549 0.222 262) 0%, oklch(0.7 0.16 165) 100%);
-  --gradient-primary: linear-gradient(135deg, oklch(0.549 0.222 262), oklch(0.65 0.19 258));
-  --gradient-subtle: linear-gradient(180deg, oklch(0.99 0.008 258) 0%, oklch(0.97 0.015 258) 100%);
-  --gradient-mesh:
-    radial-gradient(at 20% 20%, oklch(0.9 0.09 262 / 0.5) 0px, transparent 50%),
-    radial-gradient(at 80% 10%, oklch(0.88 0.09 165 / 0.4) 0px, transparent 50%),
-    radial-gradient(at 40% 80%, oklch(0.9 0.09 262 / 0.3) 0px, transparent 50%);
+  /* Ledger red: money owed, and destructive actions */
+  --destructive: #b0232b;
+  --destructive-foreground: #ffffff;
+  --warning: #875300;
+  --warning-foreground: #ffffff;
 
-  --shadow-sm: 0 1px 2px 0 oklch(0.2 0.04 260 / 0.05);
-  --shadow-md: 0 4px 12px -2px oklch(0.2 0.04 260 / 0.08);
-  --shadow-lg: 0 12px 32px -8px oklch(0.2 0.04 260 / 0.12);
-  --shadow-glow: 0 8px 32px -8px oklch(0.549 0.222 262 / 0.3);
-  --shadow-glow-emerald: 0 8px 32px -8px oklch(0.7 0.16 165 / 0.3);
+  --border: #dce0ea;
+  --input: #bdc4d6;
+  --ring: #2b3c9e;
+  --sidebar: #f4f6fa;
+  --sidebar-foreground: #3d4663;
+  --sidebar-border: #dce0ea;
+
+  /*
+   * Chart series: collected, pending, profit. Checked for colour-blind readers,
+   * which the money green and ledger red above are not when side by side.
+   */
+  --chart-collected: #3b50c4;
+  --chart-pending: #c27a00;
+  --chart-profit: #008b9c;
+
+  /* The duplicate sheet behind a cash memo */
+  --memo-copy: #f3cfd3;
+
+  --shadow-lg: 0 12px 32px -12px rgb(26 32 56 / 0.25);
 }
 
 .dark {
-  --radius: 0.75rem;
-  --background: oklch(0.13 0 0);
-  --foreground: oklch(0.97 0 0);
-  --card: oklch(0.18 0 0);
-  --card-foreground: oklch(0.97 0 0);
-  --popover: oklch(0.18 0 0);
-  --popover-foreground: oklch(0.97 0 0);
+  --background: #10131f;
+  --foreground: #e8ebf5;
+  --card: #181c2c;
+  --card-foreground: #e8ebf5;
+  --popover: #1e2336;
+  --popover-foreground: #e8ebf5;
 
-  /* Royal Blue #2563EB - keep blue hue for buttons */
-  --primary: oklch(0.6 0.18 262);
-  --primary-foreground: oklch(0.99 0.005 250);
-  --primary-glow: oklch(0.55 0.18 262 / 0.4);
+  --primary: #9aa8ff;
+  --primary-foreground: #10131f;
+  --primary-glow: #9aa8ff;
 
-  /* Emerald #10B981 */
-  --accent-brand: oklch(0.65 0.16 165);
-  --accent-brand-foreground: oklch(0.99 0.005 250);
+  --accent-brand: #63cf9a;
+  --accent-brand-foreground: #0b1a12;
+  --success: #63cf9a;
+  --success-foreground: #0b1a12;
 
-  --secondary: oklch(0.25 0 0);
-  --secondary-foreground: oklch(0.97 0 0);
-  --muted: oklch(0.25 0 0);
-  --muted-foreground: oklch(0.75 0 0);
-  --accent: oklch(0.28 0 0);
-  --accent-foreground: oklch(0.97 0 0);
-  --destructive: oklch(0.58 0.22 25);
-  --destructive-foreground: oklch(0.99 0.005 250);
-  --success: oklch(0.6 0.17 165);
-  --success-foreground: oklch(0.99 0.005 250);
-  --warning: oklch(0.75 0.16 75);
-  --warning-foreground: oklch(0.99 0.005 250);
-  --border: oklch(0.28 0 0);
-  --input: oklch(0.28 0 0);
-  --ring: oklch(0.6 0.18 262);
-  --sidebar: oklch(0.15 0 0);
-  --sidebar-foreground: oklch(0.97 0 0);
-  --sidebar-border: oklch(0.25 0 0);
+  --secondary: #262c42;
+  --secondary-foreground: #e8ebf5;
+  --muted: #20253a;
+  --muted-foreground: #a6aec8;
+  --accent: #2a3152;
+  --accent-foreground: #c3cbff;
 
-  --gradient-hero: linear-gradient(135deg, oklch(0.25 0 0) 0%, oklch(0.15 0 0) 100%);
-  --gradient-primary: linear-gradient(135deg, oklch(0.3 0 0), oklch(0.2 0 0));
-  --gradient-subtle: linear-gradient(180deg, oklch(0.22 0 0) 0%, oklch(0.15 0 0) 100%);
-  --gradient-mesh:
-    radial-gradient(at 20% 20%, oklch(0.3 0 0 / 0.35) 0px, transparent 50%),
-    radial-gradient(at 80% 10%, oklch(0.25 0 0 / 0.3) 0px, transparent 50%),
-    radial-gradient(at 40% 80%, oklch(0.22 0 0 / 0.25) 0px, transparent 50%);
+  --destructive: #ff8f8c;
+  --destructive-foreground: #2a0a0b;
+  --warning: #f2bd55;
+  --warning-foreground: #241700;
 
-  --shadow-sm: 0 1px 2px 0 oklch(0 0 0 / 0.3);
-  --shadow-md: 0 4px 12px -2px oklch(0 0 0 / 0.4);
-  --shadow-lg: 0 12px 32px -8px oklch(0 0 0 / 0.5);
-  --shadow-glow: 0 8px 32px -8px oklch(0 0 0 / 0.6);
-  --shadow-glow-emerald: 0 8px 32px -8px oklch(0 0 0 / 0.5);
+  --border: #2b3149;
+  --input: #465070;
+  --ring: #9aa8ff;
+  --sidebar: #10131f;
+  --sidebar-foreground: #c3c9de;
+  --sidebar-border: #2b3149;
+
+  --chart-collected: #7485ee;
+  --chart-pending: #c98a1b;
+  --chart-profit: #25a0a8;
+
+  --memo-copy: #59303a;
+
+  --shadow-lg: 0 12px 32px -12px rgb(0 0 0 / 0.6);
 }
 
 @layer base {
@@ -159,192 +159,86 @@
   body {
     background-color: var(--color-background);
     color: var(--color-foreground);
+    /* every digit the same width, so columns of money line up */
+    font-variant-numeric: tabular-nums;
   }
   h1,
   h2,
   h3,
   h4 {
     font-family: var(--font-display);
-    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: 2px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
   }
 }
 
+/* A flat sheet of paper: the surface every panel sits on. */
 @utility glass-card {
-  background: color-mix(in oklab, white 70%, transparent);
-  backdrop-filter: blur(16px) saturate(160%);
-  border: 1px solid color-mix(in oklab, white 60%, transparent);
-  box-shadow: var(--shadow-md);
-  transition: all 0.2s ease;
-}
-
-.dark .glass-card {
-  background: color-mix(in oklab, var(--color-card) 82%, transparent);
-  backdrop-filter: blur(16px) saturate(160%);
-  border: 1px solid color-mix(in oklab, var(--color-border) 65%, transparent);
-  box-shadow: var(--shadow-md);
-  transition: all 0.2s ease;
-}
-
-@utility card-hover {
-  transition: all 0.2s ease;
-  transform: translateY(0);
-  &:hover {
-    transform: translateY(-2px);
-    box-shadow: var(--shadow-lg);
-  }
-}
-
-@utility pill-urgent {
-  background: oklch(0.66 0.2 25);
-  color: white;
-}
-
-@utility pill-warning {
-  background: oklch(0.85 0.18 75);
-  color: white;
-}
-
-@utility pill-success {
-  background: oklch(0.7 0.16 165);
-  color: white;
-}
-
-@utility pill-info {
-  background: oklch(0.6 0.1 230);
-  color: white;
-}
-
-@utility text-gradient {
-  background: var(--gradient-hero);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}
-
-@utility gradient-hero {
-  background-image: var(--gradient-hero);
+  background: var(--color-card);
+  border: 1px solid var(--color-border);
 }
 
 @utility gradient-primary {
-  background-image: var(--gradient-primary);
+  background-color: var(--color-primary);
 }
 
-@utility gradient-mesh {
-  background-image: var(--gradient-mesh);
+/* Headline money. Anek Latin's wider cut gives totals weight without shouting. */
+@utility figure {
+  font-family: var(--font-display);
+  font-stretch: 112%;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  line-height: 1.1;
 }
 
-@utility shadow-glow {
-  box-shadow: var(--shadow-glow);
-}
-
-@utility shadow-glow-emerald {
-  box-shadow: var(--shadow-glow-emerald);
-}
-
-@utility shadow-elegant {
-  box-shadow: var(--shadow-lg);
-}
-
-@keyframes btn-generate-shine {
-  0% {
-    transform: translateX(-100%) skewX(-15deg);
-  }
-  100% {
-    transform: translateX(200%) skewX(-15deg);
+/* The double red margin rule of a bahi-khata, between money in and money owed. */
+@utility ledger-rule {
+  border-top: 3px double var(--color-destructive);
+  @media (width >= 64rem) {
+    border-top: 0;
+    border-left: 3px double var(--color-destructive);
   }
 }
 
-@utility btn-generate {
+/* A cash memo torn from a bill book, with its carbon duplicate underneath. */
+@utility cash-memo {
   position: relative;
-  overflow: hidden;
-  background-image: linear-gradient(135deg, #22C55E, #10B981 50%, #059669);
-  color: white;
-  font-weight: 600;
-  letter-spacing: 0.3px;
-  border-radius: var(--radius-xl);
-  box-shadow:
-    0 0 0 1px rgba(16, 185, 129, 0.35),
-    0 8px 30px rgba(16, 185, 129, 0.35);
-  transition: all 250ms cubic-bezier(0.34, 1.56, 0.64, 1);
-  cursor: pointer;
-  will-change: transform;
+  isolation: isolate;
+  filter: drop-shadow(0 1px 1px rgb(26 32 56 / 0.12));
 
-  /* Shine overlay */
+  &::before,
   &::after {
     content: "";
     position: absolute;
     inset: 0;
-    background: linear-gradient(
-      105deg,
-      transparent 40%,
-      rgba(255, 255, 255, 0.18) 45%,
-      rgba(255, 255, 255, 0.18) 55%,
-      transparent 60%
-    );
-    pointer-events: none;
-    opacity: 0;
-    transition: opacity 150ms ease;
+    z-index: -1;
+    background: var(--color-card);
+    /* perforated top edge */
+    mask: radial-gradient(circle at 6px 0, transparent 3px, #000 3.5px) repeat-x top left / 12px
+      100%;
   }
-
-  &:hover:not(:disabled) {
-    background-image: linear-gradient(135deg, #2dd4a8, #10B981 50%, #059669);
-    box-shadow:
-      0 0 0 1px rgba(16, 185, 129, 0.5),
-      0 12px 40px rgba(16, 185, 129, 0.45);
-    transform: translateY(-2px) scale(1.02);
-  }
-
-  &:hover:not(:disabled)::after {
-    opacity: 1;
-    animation: btn-generate-shine 700ms ease-in-out forwards;
-  }
-
-  &:active:not(:disabled) {
-    transform: scale(0.98);
-    box-shadow:
-      0 0 0 1px rgba(16, 185, 129, 0.3),
-      0 4px 16px rgba(16, 185, 129, 0.25);
-    transition-duration: 100ms;
-  }
-
-  &:disabled {
-    opacity: 0.45;
-    cursor: not-allowed;
-    box-shadow: none;
-    transform: none;
-  }
-
-  &:disabled::after {
-    display: none;
-  }
-
-  /* Focus ring */
-  &:focus-visible {
-    outline: 2px solid rgba(16, 185, 129, 0.6);
-    outline-offset: 2px;
-  }
-
-  /* Reduced motion */
-  @media (prefers-reduced-motion: reduce) {
-    transition: none;
-
-    &::after {
-      display: none;
-    }
-
-    &:hover:not(:disabled) {
-      transform: none;
-    }
-
-    &:active:not(:disabled) {
-      transform: none;
-    }
+  &::before {
+    z-index: -2;
+    background: var(--memo-copy);
+    transform: translate(6px, 6px);
   }
 }
 
-@utility text-gradient {
-  background: var(--gradient-hero);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+/* Legend words stay in ink; the coloured dot beside them carries the series. */
+.recharts-legend-item-text {
+  color: var(--color-foreground) !important;
+  font-size: 13px;
 }

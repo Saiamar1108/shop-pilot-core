@@ -56,7 +56,7 @@ export function LandingFeatures() {
     <section id="features" className="py-20 md:py-28">
       <div className="mx-auto max-w-7xl px-4 md:px-8">
         <div className="mx-auto max-w-2xl text-center">
-          <p className="text-sm font-medium uppercase tracking-wider text-primary">Features</p>
+          <p className="text-sm font-medium text-primary">Features</p>
           <h2 className="mt-3 font-display text-3xl font-semibold tracking-tight md:text-4xl">
             Everything a modern shop needs to operate with confidence
           </h2>
