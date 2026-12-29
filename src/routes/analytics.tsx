@@ -50,8 +50,11 @@ import { exportAnalyticsCsv, exportAnalyticsPdf } from "@/lib/analytics-export";
 import { formatCurrency } from "@/lib/currency";
 import { DATA_REFRESH_EVENT } from "@/lib/live-refresh";
 import { subscribeToCache } from "@/lib/apiCache";
+import { requireAuth } from "@/lib/auth-guard";
 
 export const Route = createFileRoute("/analytics")({
+  ssr: false, // the session lives in the browser, so the server cannot check it
+  beforeLoad: requireAuth,
   head: () => ({
     meta: [{ title: "Analytics — ShopPilot AI" }],
   }),

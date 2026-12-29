@@ -4,7 +4,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { Input } from "@/components/ui/input";
 import { Download, MessageCircle, ShoppingBag, AlertTriangle } from "lucide-react";
 import { toast } from "sonner";
-import { getPurchaseOrder, type PurchaseOrder } from "@/lib/api";
+import { getPurchaseOrder, type PurchaseOrderSuggestion } from "@/lib/api";
 import { generatePurchaseOrderMessage, openWhatsAppWithPurchaseOrder } from "@/lib/purchaseOrder";
 import { formatCurrency } from "@/lib/currency";
 
@@ -13,12 +13,12 @@ type PurchaseOrderGeneratorProps = {
   embedded?: boolean;
 };
 
-type PurchaseOrderItem = PurchaseOrder["items"][number];
+type PurchaseOrderItem = PurchaseOrderSuggestion["items"][number];
 
 export function PurchaseOrderGenerator({ businessName, embedded = false }: PurchaseOrderGeneratorProps) {
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [purchaseOrder, setPurchaseOrder] = useState<PurchaseOrder | null>(null);
+  const [purchaseOrder, setPurchaseOrder] = useState<PurchaseOrderSuggestion | null>(null);
   const [supplierPhone, setSupplierPhone] = useState("");
   const [supplierName, setSupplierName] = useState("");
   const [selected, setSelected] = useState<Record<string, boolean>>({});

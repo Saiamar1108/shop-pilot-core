@@ -1,4 +1,5 @@
 import { api, type ApiResponse } from "@/lib/api";
+import { clearCache } from "@/lib/apiCache";
 import { refreshAccessToken, setAccessToken, type AuthShop, type AuthUser } from "@/lib/auth-store";
 import { resolveApiBaseUrl } from "@/lib/api-base-url";
 
@@ -28,6 +29,7 @@ export async function registerAccount(payload: {
 }) {
   try {
     const response = await api.post<ApiResponse<AuthSession>>("/auth/register", payload);
+    clearCache();
     setAccessToken(response.data.data.accessToken);
     return response.data.data;
   } catch (error) {
@@ -42,6 +44,7 @@ export async function loginAccount(payload: {
 }) {
   try {
     const response = await api.post<ApiResponse<AuthSession>>("/auth/login", payload);
+    clearCache();
     setAccessToken(response.data.data.accessToken);
     return response.data.data;
   } catch (error) {
@@ -54,6 +57,7 @@ export async function logoutAccount() {
     await api.post("/auth/logout");
   } finally {
     setAccessToken(null);
+    clearCache();
   }
 }
 

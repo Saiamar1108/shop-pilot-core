@@ -41,6 +41,7 @@ import {
 } from "lucide-react";
 
 export const Route = createFileRoute("/settings")({
+  ssr: false, // the session lives in the browser, so the server cannot check it
   beforeLoad: requireAuth,
   head: () => ({ meta: [{ title: "Settings — ShopPilot AI" }] }),
   component: SettingsPage,

@@ -64,6 +64,20 @@ export function invalidateCache(key: string) {
   });
 }
 
+// Goes up each time the cache is cleared, so a request that started before then
+// can tell that its answer belongs to a previous session.
+let cacheSession = 0;
+
+// Forget everything. Must run whenever the signed-in account changes, otherwise
+// the next person on this device sees the previous shop's data.
+export function clearCache() {
+  cacheSession += 1;
+  queryClient.clear();
+  Object.keys(inFlightBackgroundFetches).forEach((key) => {
+    inFlightBackgroundFetches[key] = null;
+  });
+}
+
 // Smart Caching layer with synchronous resolve, deduplication, and silent background updates
 export async function cachedFetch<T>(
   baseKey: string,
@@ -77,6 +91,7 @@ export async function cachedFetch<T>(
 
   const queryKey = params ? [baseKey, params] : [baseKey];
   const keyStr = JSON.stringify(queryKey);
+  const session = cacheSession;
 
   const state = queryClient.getQueryState<T>(queryKey);
   const cachedData = queryClient.getQueryData<T>(queryKey);
@@ -88,6 +103,7 @@ export async function cachedFetch<T>(
       const fetchPromise = (async () => {
         try {
           const freshData = await fetchFn();
+          if (session !== cacheSession) return;
           const oldDataStr = JSON.stringify(cachedData);
           const newDataStr = JSON.stringify(freshData);
 
@@ -98,7 +114,7 @@ export async function cachedFetch<T>(
         } catch (err) {
           console.error(`Background refresh failed for key ${keyStr}:`, err);
         } finally {
-          inFlightBackgroundFetches[keyStr] = null;
+          if (session === cacheSession) inFlightBackgroundFetches[keyStr] = null;
         }
       })();
 
@@ -115,10 +131,10 @@ export async function cachedFetch<T>(
   const firstFetchPromise = (async () => {
     try {
       const freshData = await fetchFn();
-      queryClient.setQueryData(queryKey, freshData);
+      if (session === cacheSession) queryClient.setQueryData(queryKey, freshData);
       return freshData;
     } finally {
-      inFlightBackgroundFetches[keyStr] = null;
+      if (session === cacheSession) inFlightBackgroundFetches[keyStr] = null;
     }
   })();
 

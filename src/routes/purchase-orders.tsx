@@ -79,8 +79,11 @@ import { useAuth } from "@/contexts/AuthContext";
 import { downloadPurchaseOrderPDF } from "@/lib/purchaseOrderPdf";
 import { printPurchaseOrder } from "@/lib/purchaseOrderPrint";
 import { sanitizeAndValidateWhatsAppNumber } from "@/lib/purchaseOrder";
+import { requireAuth } from "@/lib/auth-guard";
 
 export const Route = createFileRoute("/purchase-orders")({
+  ssr: false, // the session lives in the browser, so the server cannot check it
+  beforeLoad: requireAuth,
   head: () => ({ meta: [{ title: "Purchase Orders — ShopPilot AI" }] }),
   component: PurchaseOrdersPage,
 });

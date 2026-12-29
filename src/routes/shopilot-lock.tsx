@@ -5,8 +5,11 @@ import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { Lock, LogOut, Loader2, Eye, EyeOff } from "lucide-react";
 import { api } from "@/lib/api";
+import { requireAuth } from "@/lib/auth-guard";
 
 export const Route = createFileRoute("/shopilot-lock")({
+  ssr: false, // the session lives in the browser, so the server cannot check it
+  beforeLoad: requireAuth,
   head: () => ({ meta: [{ title: "Dashboard Locked — ShopPilot AI" }] }),
   component: ShopPilotLockPage,
 });

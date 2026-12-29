@@ -395,7 +395,8 @@ export type AnalyticsSummary = {
   recommendations: string[];
 };
 
-export type PurchaseOrder = {
+// A restocking suggestion, not a saved order: see PurchaseOrder below.
+export type PurchaseOrderSuggestion = {
   items: Array<{
     productName: string;
     sku: string;
@@ -690,7 +691,7 @@ export async function getInventoryInsights() {
 
 export async function getPurchaseOrder() {
   return cachedFetch("purchaseOrders", async () => {
-    const response = await api.get<ApiResponse<PurchaseOrder>>(
+    const response = await api.get<ApiResponse<PurchaseOrderSuggestion>>(
       "/inventory-intelligence/purchase-order",
     );
     return unwrap(response);

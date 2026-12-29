@@ -19,8 +19,11 @@ import { formatCurrency } from "@/lib/currency";
 import { buildLast7DaysRevenue } from "@/lib/sales-chart";
 import { DATA_REFRESH_EVENT } from "@/lib/live-refresh";
 import { subscribeToCache } from "@/lib/apiCache";
+import { requireAuth } from "@/lib/auth-guard";
 
 export const Route = createFileRoute("/dashboard")({
+  ssr: false, // the session lives in the browser, so the server cannot check it
+  beforeLoad: requireAuth,
   head: () => ({ meta: [{ title: "Dashboard — ShopPilot AI" }] }),
   component: DashboardPage,
 });

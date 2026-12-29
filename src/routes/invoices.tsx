@@ -59,6 +59,7 @@ import { toast } from "sonner";
 import { requireAuth } from "@/lib/auth-guard";
 
 export const Route = createFileRoute("/invoices")({
+  ssr: false, // the session lives in the browser, so the server cannot check it
   beforeLoad: requireAuth,
   head: () => ({ meta: [{ title: "Invoices — ShopPilot AI" }] }),
   component: InvoicesPage,

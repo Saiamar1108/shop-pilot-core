@@ -1,4 +1,4 @@
-import type { PurchaseOrder } from "@/lib/api";
+import type { PurchaseOrderSuggestion } from "@/lib/api";
 import { formatCurrency } from "@/lib/currency";
 import { toast } from "sonner";
 
@@ -19,7 +19,7 @@ export function sanitizeAndValidateWhatsAppNumber(phone: string): { isValid: boo
   return { isValid: true, sanitized };
 }
 
-export function generatePurchaseOrderMessage(purchaseOrder: PurchaseOrder, businessName: string): string {
+export function generatePurchaseOrderMessage(purchaseOrder: PurchaseOrderSuggestion, businessName: string): string {
   const lines = [
     `🏪 ${businessName}`,
     "",
@@ -72,7 +72,7 @@ export function generatePurchaseOrderMessage(purchaseOrder: PurchaseOrder, busin
   return lines.join("\n");
 }
 
-export function openWhatsAppWithPurchaseOrder(purchaseOrder: PurchaseOrder, businessName: string, supplierPhone: string) {
+export function openWhatsAppWithPurchaseOrder(purchaseOrder: PurchaseOrderSuggestion, businessName: string, supplierPhone: string) {
   const message = generatePurchaseOrderMessage(purchaseOrder, businessName);
   const validation = sanitizeAndValidateWhatsAppNumber(supplierPhone);
   if (validation.isValid) {

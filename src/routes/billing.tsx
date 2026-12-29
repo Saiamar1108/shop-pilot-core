@@ -59,8 +59,11 @@ import {
   type ParsedVoiceInvoice,
 } from "@/lib/voice-invoice";
 import { emitDataRefresh } from "@/lib/live-refresh";
+import { requireAuth } from "@/lib/auth-guard";
 
 export const Route = createFileRoute("/billing")({
+  ssr: false, // the session lives in the browser, so the server cannot check it
+  beforeLoad: requireAuth,
   head: () => ({ meta: [{ title: "Billing — ShopPilot AI" }] }),
   component: BillingPage,
 });

@@ -16,8 +16,11 @@ import { subscribeToCache } from "@/lib/apiCache";
 import { formatCurrency } from "@/lib/currency";
 import { Toaster } from "@/components/ui/sonner";
 import { getExpiryStatus, formatExpiryDate } from "@/lib/inventory";
+import { requireAuth } from "@/lib/auth-guard";
 
 export const Route = createFileRoute("/inventory")({
+  ssr: false, // the session lives in the browser, so the server cannot check it
+  beforeLoad: requireAuth,
   head: () => ({ meta: [{ title: "Inventory — ShopPilot AI" }] }),
   component: InventoryPage,
 });
