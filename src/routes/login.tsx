@@ -50,9 +50,6 @@ function LoginPage() {
     try {
       setLoading(true);
       await login(email.trim(), password, rememberMe);
-      toast.success("Welcome back", {
-        description: "You are signed in to your shop dashboard.",
-      });
       void navigate({ to: "/dashboard" });
     } catch (error) {
       const message = error instanceof Error ? error.message : "Login failed";
@@ -143,7 +140,12 @@ function LoginPage() {
           <p className="mt-1 text-sm text-muted-foreground">
             Fill in the demo shop's details, then sign in to explore it with sample data.
           </p>
-          <Button type="button" variant="outline" className="mt-3 h-11 w-full" onClick={handleUseDemo}>
+          <Button
+            type="button"
+            variant="outline"
+            className="mt-3 h-11 w-full"
+            onClick={handleUseDemo}
+          >
             Use the demo shop
           </Button>
         </div>

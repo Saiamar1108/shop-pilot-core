@@ -1,202 +1,237 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { FileText } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { MotionConfig } from "framer-motion";
+import { Receipt } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { DashboardLayout } from "@/components/DashboardLayout";
-import { AIInsightsWidget } from "@/components/dashboard/AIInsightsWidget";
-import { DayBook } from "@/components/dashboard/DayBook";
-import { LowStockAlerts } from "@/components/dashboard/LowStockAlerts";
-import { PageSection } from "@/components/dashboard/PageSection";
-import { RecentInvoices } from "@/components/dashboard/RecentInvoices";
-import { EmptyState } from "@/components/ui/empty-state";
-import { getAnalytics, getInvoices, getProducts, type AnalyticsSummary, type Invoice, type Product } from "@/lib/api";
-import { formatGrowthRate } from "@/lib/analytics";
-import { formatCurrency } from "@/lib/currency";
-import { chartAxis, chartBar, chartColor, chartGrid, chartMoneyAxis, chartTooltip } from "@/lib/chart-theme";
+import { DayRoll } from "@/components/dashboard/DayRoll";
+import { Machine } from "@/components/printer/Machine";
+import { MachineKey } from "@/components/printer/MachineKey";
+import { RollingNumber } from "@/components/printer/RollingNumber";
+import {
+  getCustomers,
+  getInvoices,
+  getProducts,
+  getSettings,
+  type BusinessProfile,
+  type Customer,
+  type Invoice,
+  type Product,
+} from "@/lib/api";
 import { subscribeToCache } from "@/lib/apiCache";
 import { requireAuth } from "@/lib/auth-guard";
+import { formatCurrency } from "@/lib/currency";
+import { nextSteps, paymentsOn, runningLow, whoOwes, type NextStep } from "@/lib/day-book";
+import { debtReminder, openWhatsApp } from "@/lib/invoice";
+import { noteReminder, remindedToday } from "@/lib/reminders";
+import { takeChanges } from "@/lib/shop-changes";
 
 export const Route = createFileRoute("/dashboard")({
   ssr: false, // the session lives in the browser, so the server cannot check it
   beforeLoad: requireAuth,
-  head: () => ({ meta: [{ title: "Dashboard — ShopPilot AI" }] }),
-  component: DashboardPage,
+  head: () => ({ meta: [{ title: "Overview — ShopPilot AI" }] }),
+  component: OverviewPage,
 });
 
-function DashboardPage() {
+type Shop = {
+  invoices: Invoice[];
+  products: Product[];
+  customers: Customer[];
+  business: BusinessProfile;
+};
+
+const firstName = (name: string) => name.split(" ")[0];
+const dayCount = (days: number) => (days === 1 ? "1 day" : `${days} days`);
+
+/** What to do, why, and what the key says. */
+function describe(step: NextStep) {
+  if (step.kind === "remind") {
+    return {
+      why: `${step.name} has owed ${formatCurrency(step.amount)} for ${dayCount(step.days)}.`,
+      key: `Remind ${firstName(step.name)}`,
+    };
+  }
+  if (step.kind === "restock") {
+    return {
+      why:
+        step.stock <= 0
+          ? `${step.name} is sold out.`
+          : `${step.name} runs out in about ${dayCount(step.daysLeft ?? 1)}.`,
+      key: "Order more",
+    };
+  }
+  return { why: "Nothing needs chasing. Ready for the next customer.", key: "Make a bill" };
+}
+
+function OverviewPage() {
   const navigate = useNavigate();
-  const [invoices, setInvoices] = useState<Invoice[]>([]);
-  const [products, setProducts] = useState<Product[]>([]);
-  const [analytics, setAnalytics] = useState<AnalyticsSummary | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [shop, setShop] = useState<Shop | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [reminded, setReminded] = useState(remindedToday);
+  const [changes] = useState(takeChanges);
+  const [caughtUp, setCaughtUp] = useState(false);
+  // Of what was just sold, the shelf worth knowing about is the emptiest one.
+  const emptiest = changes?.stock.reduce((a, b) => (b.after < a.after ? b : a), changes.stock[0]);
 
-  useEffect(() => {
-    let active = true;
-
-    const load = async (showLoading = true) => {
-      try {
-        if (showLoading) setLoading(true);
-        setError(null);
-        const [invoiceData, productData, analyticsData] = await Promise.all([
-          getInvoices(),
-          getProducts(),
-          getAnalytics(),
-        ]);
-        if (!active) return;
-        setInvoices(invoiceData);
-        setProducts(productData);
-        setAnalytics(analyticsData);
-      } catch (err) {
-        if (!active) return;
-        setError(err instanceof Error ? err.message : "Unable to load dashboard data");
-      } finally {
-        if (active && showLoading) setLoading(false);
-      }
-    };
-
-    void load(true);
-
-    const unsubInvoices = subscribeToCache("invoices", () => void load(false));
-    const unsubProducts = subscribeToCache("products", () => void load(false));
-    const unsubAnalytics = subscribeToCache("analytics", () => void load(false));
-
-    return () => {
-      active = false;
-      unsubInvoices();
-      unsubProducts();
-      unsubAnalytics();
-    };
+  const load = useCallback(async () => {
+    try {
+      const [invoices, products, customers, settings] = await Promise.all([
+        getInvoices(),
+        getProducts(),
+        getCustomers(),
+        getSettings(),
+      ]);
+      setShop({ invoices, products, customers, business: settings.business });
+      setFailed(false);
+    } catch {
+      setFailed(true);
+    }
   }, []);
 
-  const threshold = analytics?.lowStockThreshold ?? 10;
-  const lowStock = useMemo(
-    () => products.filter((product) => product.stock <= threshold),
-    [products, threshold],
-  );
-  const recentInvoices = useMemo(
-    () =>
-      [...invoices]
-        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
-        .slice(0, 6),
-    [invoices],
-  );
+  useEffect(() => {
+    void load();
+    const stops = ["invoices", "products", "customers"].map((key) =>
+      subscribeToCache(key, () => void load()),
+    );
+    return () => stops.forEach((stop) => stop());
+  }, [load]);
 
-  const allTime: Array<[label: string, value: string]> = analytics
-    ? [
-        ["Billed", formatCurrency(analytics.totalBilled)],
-        ["Collected", formatCurrency(analytics.revenueReceived)],
-        ["Profit", formatCurrency(analytics.profit)],
-        ["Profit this month", formatCurrency(analytics.monthlyProfit ?? 0)],
-        ["Growth this month", formatGrowthRate(analytics.growthRate)],
-        ["Invoices", analytics.totalOrders.toLocaleString("en-IN")],
-        ["Average invoice", formatCurrency(analytics.avgOrderValue)],
-        ["Active customers", analytics.activeCustomers.toLocaleString("en-IN")],
-        ["Customers who return", `${analytics.repeatCustomerRate}%`],
-      ]
-    : [];
+  const day = useMemo(() => {
+    if (!shop) return null;
+    const now = new Date();
+    return {
+      payments: paymentsOn(shop.invoices, now),
+      debts: whoOwes(shop.invoices, now),
+      low: runningLow(shop.products, shop.invoices, now),
+      steps: nextSteps({ ...shop, now, remindedToday: reminded }),
+    };
+  }, [shop, reminded]);
+
+  const run = (step: NextStep) => {
+    setNotice(null);
+    if (step.kind === "bill") {
+      void navigate({ to: "/billing" });
+      return;
+    }
+    if (step.kind === "restock") {
+      void navigate({ to: "/purchase-orders" });
+      return;
+    }
+    const debt = day?.debts.find((item) => item.customerId === step.customerId);
+    const phone = shop?.customers.find((item) => item.id === step.customerId)?.phone ?? "";
+    if (!debt || !shop) return;
+    try {
+      openWhatsApp(phone, debtReminder(debt, shop.business));
+      noteReminder(step.customerId);
+      setReminded(remindedToday());
+      setNotice(`WhatsApp is open with a message for ${firstName(step.name)}. Press send there.`);
+    } catch {
+      setNotice(`${step.name} has no mobile number saved. Add it on the Customers page.`);
+    }
+  };
+
+  const [first, ...others] = day?.steps ?? [];
 
   return (
-    <DashboardLayout title="Overview">
-      <div className="space-y-4 md:space-y-5">
-        {error && (
-          <div
-            role="alert"
-            className="rounded-xl border border-destructive bg-card p-4 text-destructive"
-          >
-            {error}
-          </div>
-        )}
-
-        <DayBook invoices={invoices} analytics={analytics} loading={loading} />
-
-        <div className="grid gap-4 md:gap-5 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
-          <PageSection title="Recent invoices">
-            {loading ? (
-              <p className="py-6 text-muted-foreground">Loading invoices…</p>
-            ) : recentInvoices.length === 0 ? (
-              <EmptyState
-                icon={FileText}
-                title="No invoices yet"
-                description="Your latest invoices will be listed here."
-                actionLabel="Create an invoice"
-                onAction={() => navigate({ to: "/billing" })}
+    <DashboardLayout title="Overview" fill>
+      <MotionConfig reducedMotion="user">
+        <Machine
+          paper={
+            day ? (
+              <DayRoll
+                payments={day.payments}
+                debts={day.debts}
+                low={day.low}
+                changes={changes}
+                onCaughtUp={() => setCaughtUp(true)}
               />
             ) : (
-              <RecentInvoices invoices={recentInvoices} />
-            )}
-          </PageSection>
-
-          <PageSection
-            title="Running low"
-            description={
-              loading || lowStock.length === 0
-                ? undefined
-                : `${lowStock.length} ${lowStock.length === 1 ? "product has" : "products have"} ${threshold} or fewer left`
-            }
-          >
-            {loading ? (
-              <p className="py-6 text-muted-foreground">Checking stock…</p>
-            ) : lowStock.length === 0 ? (
-              <p className="text-muted-foreground">
-                Nothing is running low. Products with {threshold} or fewer left will show here.
-              </p>
-            ) : (
-              <LowStockAlerts products={lowStock.slice(0, 6)} />
-            )}
-          </PageSection>
-        </div>
-
-        <div className="grid gap-4 md:gap-5 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
-          <PageSection title="Profit by month">
-            {!analytics?.monthlyProfitTrends?.length ? (
-              <p className="py-6 text-muted-foreground">
-                {loading
-                  ? "Loading profit…"
-                  : "Profit shows here once you sell products that have a cost price."}
-              </p>
-            ) : (
-              <div className="-ml-2 h-56">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={analytics.monthlyProfitTrends}>
-                    <CartesianGrid {...chartGrid} />
-                    <XAxis
-                      dataKey="month"
-                      {...chartAxis}
-                      tickFormatter={(month: string) =>
-                        new Date(`${month}-01T00:00`).toLocaleDateString("en-IN", {
-                          month: "short",
-                          year: "2-digit",
-                        })
-                      }
-                    />
-                    <YAxis {...chartMoneyAxis} />
-                    <Tooltip {...chartTooltip} />
-                    <Bar dataKey="profit" name="Profit" fill={chartColor.profit} {...chartBar} />
-                  </BarChart>
-                </ResponsiveContainer>
+              <div className="mx-auto max-w-[21.5rem] md:max-w-[24rem]">
+                <p
+                  role="status"
+                  className="bg-paper px-4 pb-6 pt-7 text-xl font-bold text-paper-ink"
+                >
+                  {failed ? "Today’s figures did not load." : "Adding up today…"}
+                </p>
+                <div aria-hidden className="torn-edge" />
               </div>
-            )}
-          </PageSection>
+            )
+          }
+          panel={
+            <>
+              {emptiest && !notice && (
+                <p className="mb-1 text-[17px] leading-snug md:mb-3 md:text-xl">
+                  <RollingNumber
+                    text={String(caughtUp ? emptiest.after : emptiest.before)}
+                    settled
+                    className="font-bold"
+                  />{" "}
+                  left of {emptiest.name}
+                </p>
+              )}
+              {failed && !day ? (
+                <p role="alert" className="text-[17px] font-medium md:text-2xl">
+                  Check the connection, then try again.
+                </p>
+              ) : (
+                <p className="text-[17px] font-medium leading-snug md:text-3xl">
+                  {first ? describe(first).why : "Looking at your shop…"}
+                </p>
+              )}
+              <p role="status" className="text-[15px] md:mt-2 md:text-lg">
+                {notice ??
+                  (failed && day ? "Showing the last figures. The connection is down." : "")}
+              </p>
 
-          <div id="tour-ai-insights">
-            <AIInsightsWidget insights={analytics?.recommendations.slice(0, 4)} loading={loading} />
-          </div>
-        </div>
+              <div className="mt-3.5 grid grid-cols-[5.5rem_minmax(0,1fr)] gap-3 md:mt-6 md:grid-cols-[8rem_minmax(0,1fr)]">
+                <MachineKey
+                  tone="panel"
+                  id="tour-new-invoice"
+                  className="h-[4.75rem] text-base md:h-28 md:text-lg"
+                  aria-label="New bill"
+                  onClick={() => void navigate({ to: "/billing" })}
+                >
+                  <span className="flex flex-col items-center gap-0.5">
+                    <Receipt className="h-7 w-7" aria-hidden />
+                    New bill
+                  </span>
+                </MachineKey>
+                <MachineKey
+                  tone="go"
+                  className="h-[4.75rem] md:h-28 lg:text-3xl"
+                  disabled={!first && !failed}
+                  onClick={() => (first ? run(first) : void load())}
+                >
+                  {first ? describe(first).key : failed ? "Try again" : "One moment"}
+                </MachineKey>
+              </div>
 
-        {allTime.length > 0 && (
-          <PageSection title="Business so far">
-            <dl className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3 lg:grid-cols-5">
-              {allTime.map(([label, value]) => (
-                <div key={label}>
-                  <dt className="text-sm text-muted-foreground">{label}</dt>
-                  <dd className="figure mt-1 text-xl">{value}</dd>
-                </div>
-              ))}
-            </dl>
-          </PageSection>
-        )}
-      </div>
+              {others.length > 0 && (
+                <section className="mt-10 hidden md:block" aria-label="After that">
+                  <h2 className="text-lg font-bold">After that</h2>
+                  <ul className="mt-1">
+                    {others.slice(0, 3).map((step) => (
+                      <li
+                        key={step.kind + step.name}
+                        className="flex min-h-12 items-center justify-between gap-4 border-t border-border text-[17px]"
+                      >
+                        <span>{describe(step).why}</span>
+                        <button
+                          type="button"
+                          onClick={() => run(step)}
+                          className="min-h-11 shrink-0 px-1 font-semibold underline underline-offset-4"
+                        >
+                          {describe(step).key}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+            </>
+          }
+        />
+      </MotionConfig>
     </DashboardLayout>
   );
 }

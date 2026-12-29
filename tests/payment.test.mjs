@@ -71,3 +71,19 @@ test("QR codes are drawn in the app, not by another website", async () => {
   assert.ok(dark(0, 0) && dark(size - 1, 0) && dark(0, size - 1), "finder patterns are missing");
   assert.throws(() => execFileSync("grep", ["-rl", "api.qrserver.com", `${rootDir}src`]));
 });
+
+test("a reminder asks for everything a person owes, in one message", () => {
+  const text = payment.debtReminder(
+    { customer: "Asha Rao", amount: 600, invoiceIds: ["INV-1", "INV-3"] },
+    { ...shop, upiId: "fresh@example" },
+  );
+
+  assert.match(text, /Asha/);
+  assert.match(text, /₹600/);
+  assert.match(text, /INV-1, INV-3/);
+  assert.match(text, /fresh@example/);
+  assert.doesNotMatch(
+    payment.debtReminder({ customer: "Asha", amount: 1, invoiceIds: ["A"] }, shop),
+    /UPI/,
+  );
+});

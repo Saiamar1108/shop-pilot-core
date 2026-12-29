@@ -12,6 +12,7 @@ import {
 } from "react";
 import { PaymentQr } from "@/components/billing/PaymentQr";
 import { DashboardLayout } from "@/components/DashboardLayout";
+import { Machine } from "@/components/printer/Machine";
 import { MachineKey } from "@/components/printer/MachineKey";
 import { NewCustomerDialog } from "@/components/printer/NewCustomerDialog";
 import { PickDialog } from "@/components/printer/PickDialog";
@@ -51,6 +52,7 @@ import {
   paymentLinkFor,
 } from "@/lib/invoice";
 import { emitDataRefresh } from "@/lib/live-refresh";
+import { notePayment, noteSale } from "@/lib/shop-changes";
 import { cn } from "@/lib/utils";
 import { parseVoiceInvoice } from "@/lib/voice-invoice";
 
@@ -295,6 +297,16 @@ function BillingPage() {
       setInvoice(saved);
       setQuestions([]);
       setStep(saved.status === "paid" ? "paid" : "unpaid");
+      noteSale({
+        invoiceId: saved.id,
+        amount: saved.total,
+        stock: lines.flatMap((line) => {
+          const before = products.find((product) => product.id === line.productId)?.stock;
+          return before === undefined
+            ? []
+            : [{ productId: line.productId, name: line.name, before, after: before - line.qty }];
+        }),
+      });
       emitDataRefresh();
       void loadCatalog();
     } catch (error) {
@@ -326,6 +338,7 @@ function BillingPage() {
         }),
       );
       setStep("paid");
+      notePayment(invoice.id, invoice.pendingAmount);
       setTimeout(thud, still ? 0 : 320);
       emitDataRefresh();
       void loadCatalog();
@@ -543,269 +556,258 @@ function BillingPage() {
   return (
     <DashboardLayout title="Billing" fill>
       <MotionConfig reducedMotion="user">
-        <div className="flex h-full flex-col md:grid md:grid-cols-[minmax(0,36rem)_minmax(0,28rem)] md:justify-center md:gap-12 md:px-6">
-          {/* The paper */}
-          <div className="relative min-h-0 flex-1 md:order-2 md:h-full">
-            <div
-              aria-hidden
-              className="absolute inset-x-3 top-1 z-0 mx-auto h-4 max-w-[24rem] rounded-full md:max-w-[27rem] bg-panel shadow-[inset_0_3px_4px_#000]"
-            />
-            <div
-              ref={paperArea}
-              className="absolute inset-x-0 bottom-0 top-3 overflow-y-auto overflow-x-hidden px-5 pb-6"
-            >
-              <AnimatePresence mode="popLayout">
-                <Receipt
-                  key={requestId}
-                  state={finished ? "torn" : step === "saving" ? "saving" : "open"}
-                  shopName={business?.storeName || shop?.name || "Your shop"}
-                  shopDetail={business?.gstNumber ? `GSTIN ${business.gstNumber}` : undefined}
-                  customer={invoice?.customer ?? customer?.name ?? null}
-                  onPickCustomer={() => setPicking({ kind: "customer" })}
-                  number={invoice?.id}
-                  date={formatDate(new Date().toISOString())}
-                  lines={lines}
-                  fresh={fresh}
-                  maxQty={(id) => products.find((product) => product.id === id)?.stock ?? 0}
-                  onChangeLine={(id, change) => {
-                    setFresh([]);
-                    setLines((current) =>
-                      current.map((line) =>
-                        line.productId === id ? { ...line, ...change } : line,
-                      ),
-                    );
-                  }}
-                  onRemoveLine={(id) => {
-                    setFresh([]);
-                    setLines((current) => current.filter((line) => line.productId !== id));
-                  }}
-                  received={step === "paid"}
-                >
-                  {business?.gstNumber && lines.length > 0 && !finished && (
-                    <p className="mt-1 text-sm text-paper-muted">Prices include GST</p>
-                  )}
-                  {finished && (
-                    <div className="mt-3">
-                      {step !== "paid" && (
-                        <>
-                          <div role="group" aria-label="How they are paying" className="flex">
-                            {(["UPI", "Cash"] as const).map((option) => (
-                              <button
-                                key={option}
-                                type="button"
-                                aria-pressed={method === option}
-                                onClick={() => setMethod(option)}
-                                className={cn(
-                                  "h-11 flex-1 border-2 border-paper-ink font-semibold",
-                                  method === option ? "bg-paper-ink text-paper" : "text-paper-ink",
-                                )}
-                              >
-                                {option}
-                              </button>
-                            ))}
-                          </div>
-                          {method === "UPI" &&
-                            (paymentLink ? (
-                              <div className="mt-2 text-center">
-                                <PaymentQr link={paymentLink} className="mx-auto h-44 w-44" />
-                                <p className="mt-1 text-sm text-paper-muted">
-                                  Scan with any UPI app to pay{" "}
-                                  {formatCurrency(invoice!.pendingAmount)}
-                                </p>
-                              </div>
-                            ) : (
-                              <p className="mt-3 text-sm text-paper-muted">
-                                Add your UPI ID in Settings, under Business, to show a QR code here.
+        <Machine
+          paperRef={paperArea}
+          paper={
+            <AnimatePresence mode="popLayout">
+              <Receipt
+                key={requestId}
+                state={finished ? "torn" : step === "saving" ? "saving" : "open"}
+                shopName={business?.storeName || shop?.name || "Your shop"}
+                shopDetail={business?.gstNumber ? `GSTIN ${business.gstNumber}` : undefined}
+                customer={invoice?.customer ?? customer?.name ?? null}
+                onPickCustomer={() => setPicking({ kind: "customer" })}
+                number={invoice?.id}
+                date={formatDate(new Date().toISOString())}
+                lines={lines}
+                fresh={fresh}
+                maxQty={(id) => products.find((product) => product.id === id)?.stock ?? 0}
+                onChangeLine={(id, change) => {
+                  setFresh([]);
+                  setLines((current) =>
+                    current.map((line) => (line.productId === id ? { ...line, ...change } : line)),
+                  );
+                }}
+                onRemoveLine={(id) => {
+                  setFresh([]);
+                  setLines((current) => current.filter((line) => line.productId !== id));
+                }}
+                received={step === "paid"}
+              >
+                {business?.gstNumber && lines.length > 0 && !finished && (
+                  <p className="mt-1 text-sm text-paper-muted">Prices include GST</p>
+                )}
+                {finished && (
+                  <div className="mt-3">
+                    {step !== "paid" && (
+                      <>
+                        <div role="group" aria-label="How they are paying" className="flex">
+                          {(["UPI", "Cash"] as const).map((option) => (
+                            <button
+                              key={option}
+                              type="button"
+                              aria-pressed={method === option}
+                              onClick={() => setMethod(option)}
+                              className={cn(
+                                "h-11 flex-1 border-2 border-paper-ink font-semibold",
+                                method === option ? "bg-paper-ink text-paper" : "text-paper-ink",
+                              )}
+                            >
+                              {option}
+                            </button>
+                          ))}
+                        </div>
+                        {method === "UPI" &&
+                          (paymentLink ? (
+                            <div className="mt-2 text-center">
+                              <PaymentQr link={paymentLink} className="mx-auto h-44 w-44" />
+                              <p className="mt-1 text-sm text-paper-muted">
+                                Scan with any UPI app to pay{" "}
+                                {formatCurrency(invoice!.pendingAmount)}
                               </p>
-                            ))}
-                        </>
-                      )}
-                      {step === "paid" && (
-                        <p className="text-[15px]">
-                          Received by {invoice?.paymentMethod || method},{" "}
-                          {formatDate(invoice?.paidAt ?? new Date().toISOString())}
-                        </p>
-                      )}
-                      <div className="mt-3 grid grid-cols-2 gap-2">
-                        <button
-                          type="button"
-                          onClick={sendOnWhatsApp}
-                          className="h-11 border-2 border-paper-ink font-semibold"
-                        >
-                          WhatsApp
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => void savePdf()}
-                          className="h-11 border-2 border-paper-ink font-semibold"
-                        >
-                          Save PDF
-                        </button>
-                      </div>
-                      {business?.gstNumber && (
-                        <p className="mt-2 text-sm text-paper-muted">Prices include GST</p>
-                      )}
+                            </div>
+                          ) : (
+                            <p className="mt-3 text-sm text-paper-muted">
+                              Add your UPI ID in Settings, under Business, to show a QR code here.
+                            </p>
+                          ))}
+                      </>
+                    )}
+                    {step === "paid" && (
+                      <p className="text-[15px]">
+                        Received by {invoice?.paymentMethod || method},{" "}
+                        {formatDate(invoice?.paidAt ?? new Date().toISOString())}
+                      </p>
+                    )}
+                    <div className="mt-3 grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={sendOnWhatsApp}
+                        className="h-11 border-2 border-paper-ink font-semibold"
+                      >
+                        WhatsApp
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void savePdf()}
+                        className="h-11 border-2 border-paper-ink font-semibold"
+                      >
+                        Save PDF
+                      </button>
                     </div>
-                  )}
-                </Receipt>
-              </AnimatePresence>
-            </div>
-          </div>
-
-          {/* The panel: everything the thumb needs */}
-          <div className="z-10 shrink-0 bg-background px-4 pb-3 pt-2 md:order-1 md:flex md:flex-col md:justify-center md:px-0 md:pb-16">
-            {ask && (
-              <div className="mb-2 md:mb-4">
-                <p className="text-[15px] font-medium md:text-xl">{ask.text}</p>
-                <div
-                  className={cn(
-                    "mt-1.5 flex gap-2 pb-1 md:flex-wrap",
-                    questions.length > 0
-                      ? "max-h-40 flex-wrap overflow-y-auto"
-                      : "-mx-4 overflow-x-auto px-4 [scrollbar-width:none] md:mx-0 md:px-0",
-                  )}
-                >
-                  {ask.choices.map((choice) => (
-                    <button
-                      key={choice.label}
-                      type="button"
-                      onClick={choice.run}
-                      className="min-h-11 shrink-0 rounded-md border-2 border-foreground bg-card px-3 text-[15px] font-semibold active:bg-secondary"
-                    >
-                      {choice.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* While a customer is paying, small phones give this space to the QR code. */}
-            <form
-              onSubmit={submit}
-              className={cn("relative", finished && step !== "paid" && "max-md:hidden")}
-            >
-              <input
-                ref={slip}
-                value={speech.listening ? speech.words : typed}
-                readOnly={speech.listening}
-                onChange={(event) => setTyped(event.target.value)}
-                enterKeyHint="done"
-                autoComplete="off"
-                autoCapitalize="off"
-                aria-label="Say or type the order"
-                placeholder={
-                  speech.listening
-                    ? "Listening…"
-                    : finished
-                      ? "Next customer’s order"
-                      : "Say or type the order"
-                }
-                className="h-14 w-full rounded-lg bg-panel pl-4 pr-20 text-lg text-panel-foreground placeholder:text-[#a9acb4] md:h-20 md:pl-6 md:text-2xl"
-              />
-              {speech.listening ? (
-                <span
-                  aria-hidden
-                  className="absolute right-4 top-1/2 flex h-7 -translate-y-1/2 items-center gap-1 text-key"
-                >
-                  {[0, 0.3, 0.12, 0.42, 0.2, 0.36].map((delay, index) => (
-                    <span
-                      key={index}
-                      className="h-full w-1 rounded-full bg-current motion-safe:animate-[hearing_0.7s_ease-in-out_infinite]"
-                      style={{ animationDelay: `${delay}s` }}
-                    />
-                  ))}
-                </span>
-              ) : (
-                typed.trim() && (
-                  <button
-                    type="submit"
-                    className="absolute right-1.5 top-1/2 h-11 -translate-y-1/2 rounded-md px-4 text-lg font-bold text-key"
+                    {business?.gstNumber && (
+                      <p className="mt-2 text-sm text-paper-muted">Prices include GST</p>
+                    )}
+                  </div>
+                )}
+              </Receipt>
+            </AnimatePresence>
+          }
+          panel={
+            <>
+              {ask && (
+                <div className="mb-2 md:mb-4">
+                  <p className="text-[15px] font-medium md:text-xl">{ask.text}</p>
+                  <div
+                    className={cn(
+                      "mt-1.5 flex gap-2 pb-1 md:flex-wrap",
+                      questions.length > 0
+                        ? "max-h-40 flex-wrap overflow-y-auto"
+                        : "-mx-4 overflow-x-auto px-4 [scrollbar-width:none] md:mx-0 md:px-0",
+                    )}
                   >
-                    Add
-                  </button>
-                )
+                    {ask.choices.map((choice) => (
+                      <button
+                        key={choice.label}
+                        type="button"
+                        onClick={choice.run}
+                        className="min-h-11 shrink-0 rounded-md border-2 border-foreground bg-card px-3 text-[15px] font-semibold active:bg-secondary"
+                      >
+                        {choice.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
               )}
-            </form>
 
-            <p
-              role="status"
-              className={cn(
-                "text-[15px] leading-snug md:text-lg",
-                message && "pt-1.5",
-                (problem || speech.problem) && "font-medium text-destructive",
+              {/* While a customer is paying, small phones give this space to the QR code. */}
+              <form
+                onSubmit={submit}
+                className={cn("relative", finished && step !== "paid" && "max-md:hidden")}
+              >
+                <input
+                  ref={slip}
+                  value={speech.listening ? speech.words : typed}
+                  readOnly={speech.listening}
+                  onChange={(event) => setTyped(event.target.value)}
+                  enterKeyHint="done"
+                  autoComplete="off"
+                  autoCapitalize="off"
+                  aria-label="Say or type the order"
+                  placeholder={
+                    speech.listening
+                      ? "Listening…"
+                      : finished
+                        ? "Next customer’s order"
+                        : "Say or type the order"
+                  }
+                  className="h-14 w-full rounded-lg bg-panel pl-4 pr-20 text-lg text-panel-foreground placeholder:text-[#a9acb4] md:h-20 md:pl-6 md:text-2xl"
+                />
+                {speech.listening ? (
+                  <span
+                    aria-hidden
+                    className="absolute right-4 top-1/2 flex h-7 -translate-y-1/2 items-center gap-1 text-key"
+                  >
+                    {[0, 0.3, 0.12, 0.42, 0.2, 0.36].map((delay, index) => (
+                      <span
+                        key={index}
+                        className="h-full w-1 rounded-full bg-current motion-safe:animate-[hearing_0.7s_ease-in-out_infinite]"
+                        style={{ animationDelay: `${delay}s` }}
+                      />
+                    ))}
+                  </span>
+                ) : (
+                  typed.trim() && (
+                    <button
+                      type="submit"
+                      className="absolute right-1.5 top-1/2 h-11 -translate-y-1/2 rounded-md px-4 text-lg font-bold text-key"
+                    >
+                      Add
+                    </button>
+                  )
+                )}
+              </form>
+
+              <p
+                role="status"
+                className={cn(
+                  "text-[15px] leading-snug md:text-lg",
+                  message && "pt-1.5",
+                  (problem || speech.problem) && "font-medium text-destructive",
+                )}
+              >
+                {message}
+              </p>
+              {catalog === "failed" && (
+                <p role="alert" className="pt-1.5 text-[15px] font-medium text-destructive">
+                  Your products and customers did not load.{" "}
+                  <button
+                    type="button"
+                    className="min-h-11 underline"
+                    onClick={() => void loadCatalog()}
+                  >
+                    Try again
+                  </button>
+                </p>
               )}
-            >
-              {message}
-            </p>
-            {catalog === "failed" && (
-              <p role="alert" className="pt-1.5 text-[15px] font-medium text-destructive">
-                Your products and customers did not load.{" "}
+              <p className="sr-only" aria-live="polite">
+                {fresh.length > 0 &&
+                  `Added ${fresh.map((id) => lines.find((line) => line.productId === id)?.name).join(", ")}. Total ${formatCurrency(total)}.`}
+                {step === "unpaid" && `Bill ${invoice?.id} saved.`}
+                {step === "paid" && "Paid."}
+              </p>
+
+              <div className="mt-3.5 grid grid-cols-[5.5rem_minmax(0,1fr)] gap-3 md:mt-6 md:grid-cols-[8rem_minmax(0,1fr)]">
+                <MachineKey
+                  tone={speech.listening ? "lit" : "panel"}
+                  className="h-[4.75rem] md:h-28"
+                  aria-label={speech.listening ? "Stop listening" : "Speak the order"}
+                  aria-pressed={speech.listening}
+                  disabled={step === "saving" || step === "paying"}
+                  onClick={speech.listening ? speech.stop : speech.start}
+                >
+                  {speech.listening ? (
+                    <Square className="h-7 w-7" fill="currentColor" />
+                  ) : (
+                    <Mic className="h-8 w-8" />
+                  )}
+                </MachineKey>
+                {finished ? (
+                  <MachineKey
+                    tone="go"
+                    className="h-[4.75rem] md:h-28 lg:text-3xl"
+                    disabled={step === "paying"}
+                    onClick={step === "paid" ? startNext : () => void markPaid()}
+                  >
+                    {step === "paid"
+                      ? "Next customer"
+                      : step === "paying"
+                        ? "Saving…"
+                        : "Mark as paid"}
+                  </MachineKey>
+                ) : (
+                  <MachineKey
+                    tone="go"
+                    className="h-[4.75rem] md:h-28 lg:text-3xl"
+                    disabled={step === "saving"}
+                    onClick={() => void tear()}
+                  >
+                    {step === "saving" ? "Saving…" : "Tear bill"}
+                  </MachineKey>
+                )}
+              </div>
+              {step === "unpaid" && (
                 <button
                   type="button"
-                  className="min-h-11 underline"
-                  onClick={() => void loadCatalog()}
+                  onClick={startNext}
+                  className="mt-1 min-h-11 w-full text-[15px] font-medium underline underline-offset-4"
                 >
-                  Try again
+                  They will pay later. Next customer
                 </button>
-              </p>
-            )}
-            <p className="sr-only" aria-live="polite">
-              {fresh.length > 0 &&
-                `Added ${fresh.map((id) => lines.find((line) => line.productId === id)?.name).join(", ")}. Total ${formatCurrency(total)}.`}
-              {step === "unpaid" && `Bill ${invoice?.id} saved.`}
-              {step === "paid" && "Paid."}
-            </p>
-
-            <div className="mt-3.5 grid grid-cols-[5.5rem_minmax(0,1fr)] gap-3 md:mt-6 md:grid-cols-[8rem_minmax(0,1fr)]">
-              <MachineKey
-                tone={speech.listening ? "lit" : "panel"}
-                className="h-[4.75rem] md:h-28"
-                aria-label={speech.listening ? "Stop listening" : "Speak the order"}
-                aria-pressed={speech.listening}
-                disabled={step === "saving" || step === "paying"}
-                onClick={speech.listening ? speech.stop : speech.start}
-              >
-                {speech.listening ? (
-                  <Square className="h-7 w-7" fill="currentColor" />
-                ) : (
-                  <Mic className="h-8 w-8" />
-                )}
-              </MachineKey>
-              {finished ? (
-                <MachineKey
-                  tone="go"
-                  className="h-[4.75rem] md:h-28 lg:text-3xl"
-                  disabled={step === "paying"}
-                  onClick={step === "paid" ? startNext : () => void markPaid()}
-                >
-                  {step === "paid"
-                    ? "Next customer"
-                    : step === "paying"
-                      ? "Saving…"
-                      : "Mark as paid"}
-                </MachineKey>
-              ) : (
-                <MachineKey
-                  tone="go"
-                  className="h-[4.75rem] md:h-28 lg:text-3xl"
-                  disabled={step === "saving"}
-                  onClick={() => void tear()}
-                >
-                  {step === "saving" ? "Saving…" : "Tear bill"}
-                </MachineKey>
               )}
-            </div>
-            {step === "unpaid" && (
-              <button
-                type="button"
-                onClick={startNext}
-                className="mt-1 min-h-11 w-full text-[15px] font-medium underline underline-offset-4"
-              >
-                They will pay later. Next customer
-              </button>
-            )}
-          </div>
-        </div>
+            </>
+          }
+        />
 
         {flights.map((flight) => (
           <motion.span

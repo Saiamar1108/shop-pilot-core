@@ -45,11 +45,7 @@ export function getInvoiceOutstanding(invoice: Invoice) {
       ? invoice.pendingAmount
       : Math.max(0, invoice.amount - invoice.paidAmount);
   }
-  if (
-    invoice.status === "pending" ||
-    invoice.status === "sent" ||
-    invoice.status === "overdue"
-  ) {
+  if (invoice.status === "pending" || invoice.status === "sent" || invoice.status === "overdue") {
     return invoice.amount;
   }
   return invoice.pendingAmount;
@@ -158,11 +154,7 @@ export function generateInvoiceWhatsAppMessage({
   return lines.join("\n");
 }
 
-export function generateReminderMessage({
-  invoice,
-  business,
-  customer,
-}: InvoiceMessageContext) {
+export function generateReminderMessage({ invoice, business, customer }: InvoiceMessageContext) {
   const shopName = business.storeName || "Our Store";
   const pending = getInvoiceOutstanding(invoice);
   const paymentLink = paymentLinkFor(invoice, business);
@@ -195,6 +187,21 @@ export function generateReminderMessage({
   );
 
   return lines.join("\n");
+}
+
+/** One short message for all a customer owes, however many bills it is spread over. */
+export function debtReminder(
+  debt: { customer: string; amount: number; invoiceIds: string[] },
+  business: BusinessProfile,
+) {
+  return [
+    `Hello ${debt.customer.split(" ")[0]}, a reminder from ${business.storeName || "our shop"}.`,
+    `${formatCurrency(debt.amount)} is still to be paid (${debt.invoiceIds.join(", ")}).`,
+    business.upiId?.trim() ? `You can pay by UPI to ${business.upiId.trim()}.` : "",
+    "Thank you.",
+  ]
+    .filter(Boolean)
+    .join("\n");
 }
 
 export function buildUpiPaymentUrl({

@@ -40,6 +40,7 @@ import {
 import { subscribeToCache } from "@/lib/apiCache";
 import { DATA_REFRESH_EVENT } from "@/lib/live-refresh";
 import { clearDraft } from "@/lib/bill-storage";
+import { forgetReminders } from "@/lib/reminders";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
@@ -164,6 +165,7 @@ export function DashboardLayout({
     try {
       await resetDemoShop();
       clearDraft();
+      forgetReminders();
       window.location.reload();
     } catch {
       setResetting(false);
@@ -317,9 +319,9 @@ export function DashboardLayout({
               </span>
             )}
             <div className="ml-auto flex shrink-0 items-center gap-1">
-              {!isActive("/billing") && (
+              {!isActive("/billing") && !isActive("/dashboard") && (
                 <Button asChild className="mr-1 px-2.5 sm:px-4">
-                  <Link to="/billing" id="tour-new-invoice" aria-label="New invoice">
+                  <Link to="/billing" aria-label="New invoice">
                     <Plus aria-hidden />
                     <span className="hidden sm:inline">New invoice</span>
                   </Link>

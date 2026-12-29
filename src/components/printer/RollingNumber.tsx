@@ -4,7 +4,16 @@ import { cn } from "@/lib/utils";
 const DIGITS = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"];
 
 /** Text whose digits roll to their new value, like a mechanical counter. */
-export function RollingNumber({ text, className }: { text: string; className?: string }) {
+export function RollingNumber({
+  text,
+  className,
+  settled = false,
+}: {
+  text: string;
+  className?: string;
+  /** Show the first value as it is, and roll only when it changes. */
+  settled?: boolean;
+}) {
   const chars = [...text];
 
   return (
@@ -29,7 +38,7 @@ export function RollingNumber({ text, className }: { text: string; className?: s
           >
             <motion.span
               className="block"
-              initial={{ y: "0em" }}
+              initial={settled ? false : { y: "0em" }}
               animate={{ y: `${-digit}em` }}
               transition={{ duration: 0.2, ease: "easeOut" }}
             >

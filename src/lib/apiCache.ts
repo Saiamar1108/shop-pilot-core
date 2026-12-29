@@ -1,4 +1,5 @@
 import { QueryClient } from "@tanstack/react-query";
+import { forgetChanges } from "@/lib/shop-changes";
 
 // Global QueryClient instance shared across the application
 export const queryClient = new QueryClient({
@@ -72,6 +73,7 @@ let cacheSession = 0;
 // the next person on this device sees the previous shop's data.
 export function clearCache() {
   cacheSession += 1;
+  forgetChanges();
   queryClient.clear();
   Object.keys(inFlightBackgroundFetches).forEach((key) => {
     inFlightBackgroundFetches[key] = null;

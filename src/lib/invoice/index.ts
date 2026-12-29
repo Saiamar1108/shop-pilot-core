@@ -1,6 +1,7 @@
 export {
   STORE_POLICIES,
   buildUpiPaymentUrl,
+  debtReminder,
   generateInvoiceWhatsAppMessage,
   generateReminderMessage,
   getInvoiceOutstanding,
