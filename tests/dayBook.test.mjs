@@ -208,3 +208,21 @@ test("the last days run oldest to newest, with empty days as zero", async () => 
     ],
   );
 });
+
+test("old and new part payments on one bill both count only the new money", () => {
+  const amounts = book
+    .paymentsFor(
+      bill("mixed", {
+        customer: "Asha",
+        total: 1000,
+        paymentHistory: [
+          paid(300, at(3), "Partial payment received"),
+          paid(500, at(2), "Partial payment received"),
+          paid(100, at(1), "Part payment received"),
+          paid(400, at(0)),
+        ],
+      }),
+    )
+    .map((payment) => payment.amount);
+  assert.deepEqual(amounts, [300, 200, 100, 400]);
+});

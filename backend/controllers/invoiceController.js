@@ -332,6 +332,9 @@ exports.updateInvoicePayment = asyncHandler(async (req, res) => {
       throw new Error("Partial payment must be greater than 0 and less than invoice total");
     }
 
+    // paidAmount is the total so far. The history keeps what arrived this time.
+    const received = Number((amount - numberOrZero(invoice.paidAmount)).toFixed(2));
+
     invoice.status = "partial";
     invoice.paidAmount = amount;
     invoice.pendingAmount = Math.max(0, total - amount);
@@ -341,13 +344,16 @@ exports.updateInvoicePayment = asyncHandler(async (req, res) => {
       invoice.paymentMethod = method;
     }
 
-    invoice.paymentHistory = invoice.paymentHistory || [];
-    invoice.paymentHistory.push({
-      amount,
-      method: method || "Partial",
-      paidAt: new Date(),
-      note: "Partial payment received",
-    });
+    if (received > 0) {
+      invoice.paymentHistory = invoice.paymentHistory || [];
+      invoice.paymentHistory.push({
+        amount: received,
+        method: method || "Partial",
+        paidAt: new Date(),
+        // Entries noted "Partial payment received" are older and hold the total so far.
+        note: "Part payment received",
+      });
+    }
   } else if (status === "pending") {
     invoice.status = "pending";
     invoice.paidAmount = 0;

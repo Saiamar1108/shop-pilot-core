@@ -33,7 +33,8 @@ const midnight = (date: Date) => new Date(date.getFullYear(), date.getMonth(), d
 const daysBetween = (from: string, now: Date) =>
   Math.round((midnight(now).getTime() - midnight(new Date(from)).getTime()) / DAY_MS);
 
-function paymentsFor(invoice: Invoice): Payment[] {
+/** One entry per saved payment, in order, each with the money that arrived that time. */
+export function paymentsFor(invoice: Invoice): Payment[] {
   const base = { invoiceId: invoice.id, customer: invoice.customer };
   const history = invoice.paymentHistory ?? [];
   if (history.length === 0) {
@@ -44,7 +45,7 @@ function paymentsFor(invoice: Invoice): Payment[] {
 
   let received = 0;
   return history.map((entry) => {
-    // The server records a part payment as the total so far, not as the new money.
+    // Older part payments were saved as the total so far, not as the new money.
     const isRunningTotal = entry.note === "Partial payment received";
     const amount = isRunningTotal ? entry.amount - received : entry.amount;
     received += amount;

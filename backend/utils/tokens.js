@@ -25,6 +25,8 @@ function signRefreshToken(user, rememberMe = false) {
       sub: String(user._id),
       type: "refresh",
       remember: rememberMe,
+      // Without this, two sign-ins in the same second get the same token and one is refused.
+      jti: crypto.randomUUID(),
     },
     env.jwtRefreshSecret,
     {

@@ -43,6 +43,7 @@ import {
   type Invoice,
 } from "@/lib/api";
 import { formatCurrency } from "@/lib/currency";
+import { paymentsFor } from "@/lib/day-book";
 import { subscribeToCache } from "@/lib/apiCache";
 import { emitDataRefresh } from "@/lib/live-refresh";
 import {
@@ -431,7 +432,7 @@ function InvoicesPage() {
                                     )}
                                   </div>
                                   <span className="font-medium">
-                                    {formatCurrency(entry.amount)}
+                                    {formatCurrency(paymentsFor(invoice)[index].amount)}
                                   </span>
                                 </div>
                               ))}
