@@ -5,6 +5,25 @@ const fifteenMinutesMs = 15 * 60 * 1000;
 const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
 const thirtyDaysMs = 30 * 24 * 60 * 60 * 1000;
 
+// Values anyone can read in this repository, so they must never sign real logins.
+const PUBLIC_SECRETS = [
+  "dev-access-secret-change-me",
+  "dev-refresh-secret-change-me",
+  "change-this-access-secret-in-production",
+  "change-this-refresh-secret-in-production",
+];
+const unsafeSecrets = ["JWT_ACCESS_SECRET", "JWT_REFRESH_SECRET"].filter(
+  (name) => !process.env[name] || PUBLIC_SECRETS.includes(process.env[name]),
+);
+
+if (unsafeSecrets.length > 0) {
+  const problem = `${unsafeSecrets.join(" and ")} must be set to a private random value`;
+  if (process.env.NODE_ENV === "production") {
+    throw new Error(`${problem}. Without it, anyone can forge a login.`);
+  }
+  console.warn(`${problem} before going live. Using public development secrets for now.`);
+}
+
 const env = {
   port: parseInt(process.env.PORT, 10) || 5001,
   nodeEnv: process.env.NODE_ENV || "development",
