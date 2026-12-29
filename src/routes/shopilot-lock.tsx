@@ -3,8 +3,10 @@ import { useEffect, useState, useRef } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
-import { Lock, LogOut, Loader2, Eye, EyeOff } from "lucide-react";
+import { motion } from "framer-motion";
+import { Delete, Loader2, Eye, EyeOff } from "lucide-react";
 import { api } from "@/lib/api";
+import { cn } from "@/lib/utils";
 import { requireAuth } from "@/lib/auth-guard";
 
 export const Route = createFileRoute("/shopilot-lock")({
@@ -15,11 +17,13 @@ export const Route = createFileRoute("/shopilot-lock")({
 });
 
 function ShopPilotLockPage() {
-  const { unlockDashboard, logout, user, refresh } = useAuth();
+  const { unlockDashboard, logout, user, shop, refresh, loading: checking } = useAuth();
   const navigate = useNavigate();
   const [pin, setPin] = useState("");
   const [loading, setLoading] = useState(false);
   const [cooldown, setCooldown] = useState(0);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [wrong, setWrong] = useState(0); // counts wrong tries, to shake once for each
 
   const [showRecovery, setShowRecovery] = useState(false);
   const [recoveryStep, setRecoveryStep] = useState(1);
@@ -116,12 +120,13 @@ function ShopPilotLockPage() {
   };
 
   useEffect(() => {
+    if (checking) return; // a refresh is still finding out who is here
     if (!user) {
       void navigate({ to: "/login" as any });
     } else if (!user.dashboardLockEnabled) {
       void navigate({ to: "/dashboard" as any });
     }
-  }, [user, navigate]);
+  }, [checking, user, navigate]);
 
   useEffect(() => {
     if (cooldown <= 0) return;
@@ -138,18 +143,15 @@ function ShopPilotLockPage() {
     }
     setLoading(true);
     try {
-      const success = await unlockDashboard(pin);
-      if (success) {
-        toast.success("Dashboard Unlocked Successfully");
-      }
+      await unlockDashboard(pin);
     } catch (err: any) {
       const msg = err.message || "Incorrect PIN";
-      toast.error(msg);
+      setProblem(msg);
+      setWrong((count) => count + 1);
       setPin("");
-      
-      if (msg.includes("30 seconds") || msg.toLowerCase().includes("attempts")) {
-        setCooldown(30);
-      }
+      // "4 attempts remaining" is a warning. Only being told to wait is a wait.
+      const wait = /(\d+) seconds/.exec(msg);
+      if (wait) setCooldown(Number(wait[1]));
     } finally {
       setLoading(false);
     }
@@ -168,12 +170,8 @@ function ShopPilotLockPage() {
     setPin((prev) => prev.slice(0, -1));
   };
 
-  const handleClear = () => {
-    if (cooldown > 0 || loading) return;
-    setPin("");
-  };
-
   useEffect(() => {
+    if (pin.length > 0) setProblem(null);
     if (pin.length === 4) {
       void handleUnlock();
     }
@@ -181,7 +179,8 @@ function ShopPilotLockPage() {
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (cooldown > 0 || loading) return;
+      // Digits typed into the password box are not a try at the PIN.
+      if (cooldown > 0 || loading || showRecovery) return;
       if (e.key >= "0" && e.key <= "9") {
         if (pin.length < 4) {
           setPin((prev) => prev + e.key);
@@ -194,124 +193,112 @@ function ShopPilotLockPage() {
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [pin, cooldown, loading]);
+  }, [pin, cooldown, loading, showRecovery]);
 
   const handleLogoutClick = () => {
     void logout().then(() => navigate({ to: "/login" as any }));
   };
 
+  const key =
+    "grid h-16 place-items-center rounded-xl text-2xl font-medium transition-[background-color,transform] duration-100 active:scale-95 disabled:opacity-40";
+  const waiting = cooldown > 0 || loading;
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/95 backdrop-blur-md">
-      <div className="w-full max-w-sm p-6 text-center space-y-8 animate-in fade-in zoom-in-95 duration-200">
-        
-        <div className="space-y-2">
-          <div className="mx-auto h-12 w-12 rounded-full bg-primary/10 text-primary flex items-center justify-center animate-pulse">
-            <Lock className="h-6 w-6" />
-          </div>
-          <h2 className="text-2xl font-bold tracking-tight text-foreground">
-            ShopPilot Locked
-          </h2>
-          <p className="text-xs text-muted-foreground">
-            Enter your 4-digit security PIN to access the dashboard.
-          </p>
-        </div>
+    <div className="fixed inset-0 z-50 overflow-y-auto bg-background">
+      <main className="mx-auto flex min-h-full w-full max-w-xs flex-col justify-center px-4 py-8 text-center">
+        <h1 className="text-xl font-semibold">Enter your PIN</h1>
+        <p className="mt-1 text-sm text-muted-foreground">{shop?.name ?? "This shop"} is locked.</p>
 
-        <div className="flex justify-center gap-5 my-6">
-          {[0, 1, 2, 3].map((index) => {
-            const isFilled = pin.length > index;
-            return (
-              <div
-                key={index}
-                className={`h-4.5 w-4.5 rounded-full border-2 transition-all duration-150 ${
-                  isFilled
-                    ? "bg-primary border-primary scale-110"
-                    : "border-muted-foreground/45 bg-transparent"
-                }`}
-              />
-            );
-          })}
-        </div>
+        <motion.div
+          key={wrong}
+          animate={wrong > 0 ? { x: [0, -10, 9, -6, 4, 0] } : { x: 0 }}
+          transition={{ duration: 0.32 }}
+          role="img"
+          aria-label={`${pin.length} of 4 digits entered`}
+          className="mt-8 flex justify-center gap-5"
+        >
+          {[0, 1, 2, 3].map((index) => (
+            <span
+              key={index}
+              className={cn(
+                "h-4 w-4 rounded-full border-2 border-foreground transition-[background-color,transform] duration-100",
+                pin.length > index && "scale-110 bg-foreground",
+              )}
+            />
+          ))}
+        </motion.div>
+        <p
+          role="status"
+          className={cn(
+            "mt-4 min-h-10 text-sm",
+            cooldown > 0 || problem ? "font-medium text-destructive" : "text-muted-foreground",
+          )}
+        >
+          {cooldown > 0
+            ? `Too many wrong tries. Wait ${cooldown} seconds.`
+            : loading
+              ? "Checking…"
+              : problem}
+        </p>
 
-        {cooldown > 0 ? (
-          <p className="text-sm font-semibold text-destructive animate-bounce">
-            PIN entry disabled. Try again in {cooldown}s.
-          </p>
-        ) : loading ? (
-          <div className="flex justify-center items-center gap-2 text-sm text-primary font-medium">
-            <Loader2 className="h-4 w-4 animate-spin" /> Verifying PIN...
-          </div>
-        ) : (
-          <div className="h-5" />
-        )}
-
-        <div className="grid grid-cols-3 gap-3 max-w-[260px] mx-auto">
+        <div className="mt-2 grid grid-cols-3 gap-2">
           {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((num) => (
             <button
               key={num}
               type="button"
-              disabled={cooldown > 0 || loading}
+              disabled={waiting}
               onClick={() => handleNumClick(num)}
-              className="h-14 w-14 rounded-full border border-border/50 bg-secondary/10 hover:bg-secondary/35 text-lg font-bold text-foreground active:scale-95 transition-all flex items-center justify-center cursor-pointer disabled:opacity-40"
+              className={cn(key, "bg-secondary hover:bg-accent")}
             >
               {num}
             </button>
           ))}
           <button
             type="button"
-            disabled={cooldown > 0 || loading}
-            onClick={handleClear}
-            className="h-14 w-14 rounded-full border border-transparent text-xs font-semibold text-muted-foreground active:scale-95 transition-all flex items-center justify-center cursor-pointer disabled:opacity-40"
+            disabled={waiting}
+            onClick={handleOpenRecovery}
+            className={cn(key, "text-sm font-normal")}
           >
-            Clear
+            Forgot it?
           </button>
           <button
             type="button"
-            disabled={cooldown > 0 || loading}
+            disabled={waiting}
             onClick={() => handleNumClick(0)}
-            className="h-14 w-14 rounded-full border border-border/50 bg-secondary/10 hover:bg-secondary/35 text-lg font-bold text-foreground active:scale-95 transition-all flex items-center justify-center cursor-pointer disabled:opacity-40"
+            className={cn(key, "bg-secondary hover:bg-accent")}
           >
             0
           </button>
           <button
             type="button"
-            disabled={cooldown > 0 || loading}
+            disabled={waiting || pin.length === 0}
             onClick={handleBackspace}
-            className="h-14 w-14 rounded-full border border-transparent text-xs font-semibold text-muted-foreground active:scale-95 transition-all flex items-center justify-center cursor-pointer disabled:opacity-40"
+            aria-label="Delete the last digit"
+            className={key}
           >
-            Delete
+            <Delete className="h-6 w-6" aria-hidden />
           </button>
         </div>
-
-        <div className="flex flex-col items-center gap-3 pt-4 text-xs text-muted-foreground">
-          <button
-            type="button"
-            onClick={handleLogoutClick}
-            className="flex items-center gap-1.5 hover:text-foreground hover:underline transition-all cursor-pointer font-semibold"
-          >
-            <LogOut className="h-3.5 w-3.5" /> Logout from Session
-          </button>
-          <button
-            type="button"
-            onClick={handleOpenRecovery}
-            className="text-[10.5px] font-semibold text-muted-foreground/80 hover:text-foreground hover:underline transition-all cursor-pointer"
-          >
-            Forgot PIN?
-          </button>
-        </div>
-
-      </div>
+        <Button
+          variant="ghost"
+          className="mx-auto mt-6 h-11 font-normal text-muted-foreground"
+          onClick={handleLogoutClick}
+        >
+          Log out instead
+        </Button>
+      </main>
 
       {/* PIN Recovery Modal */}
       {showRecovery && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-lg animate-in fade-in duration-200">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 animate-in fade-in duration-200">
           <div className="w-full max-w-md p-6 bg-card border border-border/50 rounded-2xl shadow-xl space-y-6 animate-in zoom-in-95 duration-200 text-left">
-            
             {recoveryStep === 1 && (
               <form onSubmit={handleVerifyPassword} className="space-y-4">
                 <div className="space-y-2">
                   <h3 className="text-xl font-bold text-foreground">Verify Your Identity</h3>
                   <p className="text-xs text-muted-foreground">
-                    To protect your business data, please verify your account password before resetting your ShopPilot PIN.
+                    To protect your business data, please verify your account password before
+                    resetting your ShopPilot PIN.
                   </p>
                 </div>
 
@@ -332,13 +319,17 @@ function ShopPilotLockPage() {
                       onClick={() => setShowRecoveryPassword(!showRecoveryPassword)}
                       className="absolute inset-y-0 right-0 pr-3 flex items-center text-muted-foreground hover:text-foreground cursor-pointer"
                     >
-                      {showRecoveryPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                      {showRecoveryPassword ? (
+                        <EyeOff className="h-4 w-4" />
+                      ) : (
+                        <Eye className="h-4 w-4" />
+                      )}
                     </button>
                   </div>
                 </div>
 
                 {recoveryCooldown > 0 ? (
-                  <p className="text-xs font-semibold text-destructive animate-bounce">
+                  <p className="text-xs font-semibold text-destructive">
                     Verification disabled. Try again in {recoveryCooldown}s.
                   </p>
                 ) : recoveryLoading ? (
@@ -419,7 +410,11 @@ function ShopPilotLockPage() {
                         onClick={() => setShowConfirmNewPin(!showConfirmNewPin)}
                         className="absolute inset-y-0 right-0 pr-3 flex items-center text-muted-foreground hover:text-foreground cursor-pointer"
                       >
-                        {showConfirmNewPin ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                        {showConfirmNewPin ? (
+                          <EyeOff className="h-4 w-4" />
+                        ) : (
+                          <Eye className="h-4 w-4" />
+                        )}
                       </button>
                     </div>
                   </div>
@@ -467,7 +462,7 @@ function ShopPilotLockPage() {
 
             {recoveryStep === 3 && (
               <div className="space-y-6 text-center py-4">
-                <div className="mx-auto h-12 w-12 rounded-full bg-accent-brand/10 text-accent-brand flex items-center justify-center animate-bounce">
+                <div className="mx-auto h-12 w-12 rounded-full bg-accent-brand/10 text-accent-brand flex items-center justify-center">
                   <span className="text-xl">✅</span>
                 </div>
                 <div className="space-y-2">
@@ -485,7 +480,6 @@ function ShopPilotLockPage() {
                 </div>
               </div>
             )}
-
           </div>
         </div>
       )}

@@ -38,6 +38,14 @@ export function setAccessToken(token: string | null) {
   else localStorage.removeItem(ACCESS_TOKEN_KEY);
 }
 
+const REFUSED = [400, 401, 403];
+
+/** True when the server refused the session, and false when it could not be reached. */
+export const sessionIsOver = (error: unknown) => {
+  const status = (error as { response?: { status?: number } } | null)?.response?.status;
+  return status !== undefined && REFUSED.includes(status);
+};
+
 export async function refreshAccessToken(apiBaseUrl: string) {
   if (refreshBlockedUntilLogin) return null;
   if (refreshPromise) return refreshPromise;
@@ -51,6 +59,8 @@ export async function refreshAccessToken(apiBaseUrl: string) {
       });
 
       if (!response.ok) {
+        // Only a refusal ends the session. A server hiccup must not sign anyone out.
+        if (!REFUSED.includes(response.status)) return null;
         setAccessToken(null);
         refreshBlockedUntilLogin = true;
         return null;
@@ -65,9 +75,7 @@ export async function refreshAccessToken(apiBaseUrl: string) {
       refreshBlockedUntilLogin = true;
       return null;
     } catch {
-      setAccessToken(null);
-      refreshBlockedUntilLogin = true;
-      return null;
+      return null; // no connection, which says nothing about the session
     } finally {
       refreshPromise = null;
     }
