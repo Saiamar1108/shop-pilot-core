@@ -154,41 +154,6 @@ export function generateInvoiceWhatsAppMessage({
   return lines.join("\n");
 }
 
-export function generateReminderMessage({ invoice, business, customer }: InvoiceMessageContext) {
-  const shopName = business.storeName || "Our Store";
-  const pending = getInvoiceOutstanding(invoice);
-  const paymentLink = paymentLinkFor(invoice, business);
-
-  const lines = [
-    `Hello ${customer?.name || invoice.customer},`,
-    "",
-    `This is a gentle reminder from ${shopName}.`,
-    "",
-    `Your invoice #${invoice.id} of ${formatCurrency(pending)} is still pending.`,
-    "",
-    `Invoice Date: ${formatDate(invoice.createdAt || invoice.date)}`,
-    `Due Date: ${formatDate(invoice.dueDate)}`,
-    "",
-    "Kindly clear the payment at your earliest convenience.",
-    "",
-  ];
-
-  if (paymentLink) {
-    lines.push("Payment Link:", paymentLink, "");
-  }
-
-  lines.push(
-    "For any queries contact:",
-    business.phone || "Store support",
-    "",
-    "Thank you.",
-    "",
-    "Powered by ShopPilot AI",
-  );
-
-  return lines.join("\n");
-}
-
 /** One short message for all a customer owes, however many bills it is spread over. */
 export function debtReminder(
   debt: { customer: string; amount: number; invoiceIds: string[] },

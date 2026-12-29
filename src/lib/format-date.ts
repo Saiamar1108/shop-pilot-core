@@ -5,3 +5,6 @@ export function formatDate(value: string | null | undefined, fallback = "—") {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? fallback : date.toLocaleDateString();
 }
+
+export const formatTime = (iso: string) =>
+  new Intl.DateTimeFormat("en-IN", { hour: "numeric", minute: "2-digit" }).format(new Date(iso));

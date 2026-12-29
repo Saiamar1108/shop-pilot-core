@@ -124,24 +124,27 @@ export function CustomerDetail({
             {bills.slice(0, BILLS_SHOWN).map((invoice) => {
               const due = getInvoiceOutstanding(invoice);
               return (
-                <li
-                  key={invoice.id}
-                  className="flex min-h-12 items-center justify-between gap-3 border-t border-border text-sm"
-                >
-                  <span>
-                    <span className="block font-medium">{formatDate(invoice.createdAt)}</span>
-                    <span className="text-muted-foreground">{invoice.id}</span>
-                  </span>
-                  <span className="text-right">
-                    <span className="block font-medium">{formatCurrency(invoice.amount)}</span>
-                    <span className={due > 0 ? "text-tint-foreground" : "text-muted-foreground"}>
-                      {due <= 0
-                        ? "Paid"
-                        : due < invoice.amount
-                          ? `${formatCurrency(due)} left`
-                          : "Not paid"}
+                <li key={invoice.id} className="border-t border-border">
+                  <Link
+                    to="/invoices"
+                    search={{ open: invoice.id }}
+                    className="-mx-2 flex min-h-12 items-center justify-between gap-3 rounded-md px-2 text-sm transition-colors hover:bg-accent"
+                  >
+                    <span>
+                      <span className="block font-medium">{formatDate(invoice.createdAt)}</span>
+                      <span className="text-muted-foreground">{invoice.id}</span>
                     </span>
-                  </span>
+                    <span className="text-right">
+                      <span className="block font-medium">{formatCurrency(invoice.amount)}</span>
+                      <span className={due > 0 ? "text-tint-foreground" : "text-muted-foreground"}>
+                        {due <= 0
+                          ? "Paid"
+                          : due < invoice.amount
+                            ? `${formatCurrency(due)} left`
+                            : "Not paid"}
+                      </span>
+                    </span>
+                  </Link>
                 </li>
               );
             })}

@@ -1,607 +1,401 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { AnimatePresence, motion } from "framer-motion";
+import { ChevronRight, Download, Search } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { DashboardLayout } from "@/components/DashboardLayout";
-import { PageSection } from "@/components/dashboard/PageSection";
-import { PaymentStatusBadge } from "@/components/billing/PaymentStatusBadge";
-import { InvoiceActions } from "@/components/billing/InvoiceActions";
+import { InvoiceDetail } from "@/components/invoices/InvoiceDetail";
+import { OpenRow } from "@/components/kit/OpenRow";
+import { Segmented } from "@/components/kit/Segmented";
+import { SidePanel } from "@/components/kit/SidePanel";
+import { Ticker } from "@/components/kit/Ticker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { EmptyState } from "@/components/ui/empty-state";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
-import { StatCard } from "@/components/StatCard";
-import {
-  Receipt,
-  CircleCheckBig,
-  Clock3,
-  Wallet,
-  Download,
-  Copy,
-  Star,
-  AlertTriangle,
-  ChevronDown,
-  ChevronUp,
-  Plus,
-} from "lucide-react";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { useReminder } from "@/hooks/use-reminder";
 import {
   getCustomers,
   getInvoices,
-  getInvoiceSummary,
   getSettings,
-  updateInvoicePayment,
-  addInvoicePayment,
   type BusinessProfile,
   type Customer,
-  type FinancialSummary,
   type Invoice,
 } from "@/lib/api";
-import { formatCurrency } from "@/lib/currency";
-import { paymentsFor } from "@/lib/day-book";
 import { subscribeToCache } from "@/lib/apiCache";
-import { emitDataRefresh } from "@/lib/live-refresh";
-import {
-  calculateInvoiceProfit,
-  detectDuplicateInvoices,
-  exportInvoicesCsv,
-  getInvoiceOutstanding,
-  getMostPurchasedProducts,
-  getTopUnpaidCustomers,
-  isBestCustomer,
-} from "@/lib/invoice";
-import { toast } from "sonner";
-import { formatDate } from "@/lib/format-date";
 import { requireAuth } from "@/lib/auth-guard";
+import { byDay, findBills, rangeOf, type Period } from "@/lib/bill-book";
+import { formatCurrency } from "@/lib/currency";
+import { whoOwes } from "@/lib/day-book";
+import { formatTime } from "@/lib/format-date";
+import { detectDuplicateInvoices, exportInvoicesCsv, getInvoiceOutstanding } from "@/lib/invoice";
 
 export const Route = createFileRoute("/invoices")({
   ssr: false, // the session lives in the browser, so the server cannot check it
   beforeLoad: requireAuth,
+  // ?open=FM-2026-0001 opens that bill
+  validateSearch: (search: Record<string, unknown>): { open?: string } =>
+    typeof search.open === "string" ? { open: search.open } : {},
   head: () => ({ meta: [{ title: "Invoices — ShopPilot AI" }] }),
   component: InvoicesPage,
 });
 
-const PAGE_SIZE = 25;
+type Shop = { invoices: Invoice[]; customers: Customer[]; business: BusinessProfile };
+
+const PAGE_SIZE = 40;
+const PERIODS: Array<{ value: Period; label: string }> = [
+  { value: "any", label: "Any time" },
+  { value: "today", label: "Today" },
+  { value: "week", label: "Last 7 days" },
+  { value: "month", label: "This month" },
+  { value: "custom", label: "Pick dates" },
+];
 
 function InvoicesPage() {
-  const navigate = useNavigate();
-  const [invoices, setInvoices] = useState<Invoice[]>([]);
-  const [customers, setCustomers] = useState<Customer[]>([]);
-  const [business, setBusiness] = useState<BusinessProfile | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const isPhone = useIsMobile();
+  const { open } = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const { reminded, notice, setNotice, remind } = useReminder();
+  const [shop, setShop] = useState<Shop | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [view, setView] = useState<"all" | "unpaid">("all");
+  const [period, setPeriod] = useState<Period>("any");
+  const [custom, setCustom] = useState({ from: "", to: "" });
   const [query, setQuery] = useState("");
-  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
-  const [status, setStatus] = useState("all");
-  const [dateFrom, setDateFrom] = useState("");
-  const [dateTo, setDateTo] = useState("");
-  const [updatingInvoiceId, setUpdatingInvoiceId] = useState<string | null>(null);
-  const [summary, setSummary] = useState<FinancialSummary | null>(null);
-  const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [newPayment, setNewPayment] = useState<{ amount: string; method: string; note: string }>({
-    amount: "",
-    method: "Cash",
-    note: "",
-  });
+  const [limit, setLimit] = useState(PAGE_SIZE);
+  const [chosenId, setChosenId] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const [invoices, customers, settings] = await Promise.all([
+        getInvoices(),
+        getCustomers(),
+        getSettings(),
+      ]);
+      setShop({ invoices, customers, business: settings.business });
+      setFailed(false);
+    } catch {
+      setFailed(true);
+    }
+  }, []);
 
   useEffect(() => {
-    let active = true;
+    void load();
+    const stops = ["invoices", "customers", "settings"].map((key) =>
+      subscribeToCache(key, () => void load()),
+    );
+    return () => stops.forEach((stop) => stop());
+  }, [load]);
 
-    const load = async (showLoading = true) => {
-      try {
-        if (showLoading) setLoading(true);
-        setError(null);
-        const [data, summaryData, customerData, settings] = await Promise.all([
-          getInvoices(status === "all" ? undefined : { status }),
-          getInvoiceSummary(status === "all" ? undefined : { status }),
-          getCustomers(),
-          getSettings(),
-        ]);
-        if (!active) return;
-        setInvoices(data);
-        setSummary(summaryData);
-        setCustomers(customerData);
-        setBusiness(settings.business);
-      } catch (err) {
-        if (!active) return;
-        setError(err instanceof Error ? err.message : "Unable to load invoices");
-      } finally {
-        if (active && showLoading) setLoading(false);
-      }
-    };
+  useEffect(() => {
+    if (!open || !shop) return;
+    setChosenId(open);
+    void navigate({ search: {}, replace: true });
+  }, [open, shop, navigate]);
 
-    void load(true);
-
-    const unsubInvoices = subscribeToCache("invoices", () => void load(false));
-    const unsubCustomers = subscribeToCache("customers", () => void load(false));
-    const unsubSettings = subscribeToCache("settings", () => void load(false));
-
-    return () => {
-      active = false;
-      unsubInvoices();
-      unsubCustomers();
-      unsubSettings();
-    };
-  }, [status]);
-
-  const customerMap = useMemo(
-    () => new Map(customers.map((customer) => [customer.id, customer])),
-    [customers],
-  );
-
-  const duplicateIds = useMemo(() => detectDuplicateInvoices(invoices), [invoices]);
-
-  const filtered = useMemo(() => {
-    const normalized = query.trim().toLowerCase();
-    return invoices.filter((invoice) => {
-      const matchesQuery =
-        !normalized ||
-        invoice.id.toLowerCase().includes(normalized) ||
-        invoice.customer.toLowerCase().includes(normalized) ||
-        invoice.lineItems.some((item) => item.productName.toLowerCase().includes(normalized));
-
-      if (!matchesQuery) return false;
-
-      if (dateFrom) {
-        const from = new Date(dateFrom);
-        if (new Date(invoice.createdAt) < from) return false;
-      }
-      if (dateTo) {
-        const to = new Date(dateTo);
-        to.setHours(23, 59, 59, 999);
-        if (new Date(invoice.createdAt) > to) return false;
-      }
-
-      return true;
+  const repeats = useMemo(() => detectDuplicateInvoices(shop?.invoices ?? []), [shop]);
+  const found = useMemo(() => {
+    const now = new Date();
+    const bills = findBills(shop?.invoices ?? [], {
+      query,
+      range: rangeOf(period, now, custom),
     });
-  }, [invoices, query, dateFrom, dateTo]);
+    const amountOf =
+      view === "unpaid" ? getInvoiceOutstanding : (invoice: Invoice) => invoice.amount;
+    const unpaid = bills.filter((invoice) => getInvoiceOutstanding(invoice) > 0);
+    const shown = view === "unpaid" ? unpaid : bills;
+    const newest = [...shown].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    return {
+      count: bills.length,
+      unpaidCount: unpaid.length,
+      shown: newest,
+      total: shown.reduce((sum, item) => sum + amountOf(item), 0),
+      // Days are cut whole before paging, so a day's total is always the full day.
+      days: byDay(newest, now, amountOf),
+    };
+  }, [shop, query, period, custom, view]);
 
-  const topUnpaid = useMemo(
-    () => getTopUnpaidCustomers(invoices, customers, 5),
-    [invoices, customers],
-  );
+  if (!shop) {
+    return (
+      <DashboardLayout title="Invoices">
+        {failed ? (
+          <div role="alert" className="glass-card mx-auto mt-8 max-w-md rounded-xl p-6 text-center">
+            <h2 className="text-lg font-semibold">Your bills did not load</h2>
+            <p className="mt-1 text-muted-foreground">Check the connection, then try again.</p>
+            <Button className="mt-4 h-11 px-6" onClick={() => void load()}>
+              Try again
+            </Button>
+          </div>
+        ) : (
+          <div role="status" className="space-y-3">
+            <span className="sr-only">Loading your bills…</span>
+            <Skeleton className="h-14 w-56" />
+            <Skeleton className="h-12" />
+            {Array.from({ length: 5 }, (_, index) => (
+              <Skeleton key={index} className="h-16" />
+            ))}
+          </div>
+        )}
+      </DashboardLayout>
+    );
+  }
 
-  const topProducts = useMemo(() => getMostPurchasedProducts(filtered, 5), [filtered]);
+  if (shop.invoices.length === 0) {
+    return (
+      <DashboardLayout title="Invoices">
+        <div className="glass-card mx-auto mt-8 max-w-md rounded-xl p-6 text-center">
+          <h2 className="text-lg font-semibold">No bills yet</h2>
+          <p className="mt-1 text-muted-foreground">
+            Every bill you make is kept here, day by day.
+          </p>
+          <Button variant="key" className="mt-4 h-11 px-6" asChild>
+            <Link to="/billing">Make a bill</Link>
+          </Button>
+        </div>
+      </DashboardLayout>
+    );
+  }
 
-  const totals = useMemo(
-    () => ({
-      totalBilled: summary?.totalBilled ?? 0,
-      totalCollected: summary?.collectedRevenue ?? 0,
-      totalPending: summary?.pendingRevenue ?? 0,
-    }),
-    [summary],
-  );
+  // Wider screens always show a bill. Phones open one when tapped.
+  const chosen =
+    shop.invoices.find((invoice) => invoice.id === chosenId) ??
+    (isPhone ? undefined : found.shown[0]);
+  const filtered = Boolean(query.trim()) || period !== "any" || view !== "all";
 
-  const handleMarkPaid = async (invoiceId: string) => {
-    try {
-      setError(null);
-      setUpdatingInvoiceId(invoiceId);
-      const updated = await updateInvoicePayment(invoiceId, { status: "paid" });
-      setInvoices((current) =>
-        current.map((invoice) => (invoice.id === invoiceId ? updated : invoice)),
-      );
-      const latestSummary = await getInvoiceSummary(status === "all" ? undefined : { status });
-      setSummary(latestSummary);
-      emitDataRefresh();
-      toast.success("Invoice marked as paid");
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Unable to mark invoice as paid");
-    } finally {
-      setUpdatingInvoiceId(null);
-    }
+  const narrow = (change: () => void) => {
+    change();
+    setLimit(PAGE_SIZE);
   };
 
-  const handleAddPayment = async (invoiceId: string) => {
-    try {
-      setError(null);
-      setUpdatingInvoiceId(invoiceId);
-      const amount = Number(newPayment.amount);
-      const updated = await addInvoicePayment(invoiceId, {
-        amount,
-        paymentMethod: newPayment.method,
-        note: newPayment.note,
-      });
-      setInvoices((current) =>
-        current.map((invoice) => (invoice.id === invoiceId ? updated : invoice)),
-      );
-      const latestSummary = await getInvoiceSummary(status === "all" ? undefined : { status });
-      setSummary(latestSummary);
-      emitDataRefresh();
-      setNewPayment({ amount: "", method: "Cash", note: "" });
-      toast.success("Payment added successfully");
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Unable to add payment");
-    } finally {
-      setUpdatingInvoiceId(null);
-    }
-  };
-
-  const handleRepeatInvoice = (invoice: Invoice) => {
-    navigate({
-      to: "/billing",
-      search: { repeatInvoice: invoice.id },
-    });
-  };
-
-  const handleExportCsv = () => {
-    exportInvoicesCsv(filtered);
-    toast.success("Invoice report exported as CSV");
-  };
+  let room = limit;
+  const pages = found.days.flatMap((day) => {
+    if (room <= 0) return [];
+    const bills = day.bills.slice(0, room);
+    room -= bills.length;
+    return [{ ...day, shown: bills }];
+  });
 
   return (
     <DashboardLayout title="Invoices">
-      <div className="space-y-6">
-        <div className="grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-4">
-          <StatCard
-            label="Invoices"
-            value={loading ? "…" : filtered.length.toLocaleString("en-IN")}
-            icon={Receipt}
-            accent="primary"
-          />
-          <StatCard
-            label="Total billed"
-            value={loading ? "…" : formatCurrency(totals.totalBilled)}
-            icon={Wallet}
-            accent="emerald"
-          />
-          <StatCard
-            label="Collected"
-            value={loading ? "…" : formatCurrency(totals.totalCollected)}
-            icon={CircleCheckBig}
-            accent="primary"
-          />
-          <StatCard
-            label="Pending"
-            value={loading ? "…" : formatCurrency(totals.totalPending)}
-            icon={Clock3}
-            accent="warning"
-          />
-        </div>
-
-        {error && (
-          <div className="rounded-2xl border border-destructive/20 bg-destructive/5 p-4 text-sm text-destructive">
-            {error}
-          </div>
-        )}
-
-        <PageSection title="All invoices" description={`${filtered.length} ${filtered.length === 1 ? "invoice" : "invoices"}`}>
-          <div className="mb-5 grid grid-cols-2 items-end gap-3 lg:grid-cols-[minmax(0,2fr)_repeat(3,minmax(0,1fr))_auto]">
-            <div className="col-span-2 lg:col-span-1">
-              <Label htmlFor="invoice-search" className="mb-2 block">
-                Search
-              </Label>
-              <Input
-                id="invoice-search"
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder="Invoice, customer, or product"
-              />
-            </div>
+      <div className="grid items-start gap-6 md:grid-cols-[minmax(0,1fr)_21rem] xl:grid-cols-[minmax(0,1fr)_25rem]">
+        <div className="min-w-0">
+          <div className="flex items-end justify-between gap-3">
             <div>
-              <Label className="mb-2 block">Status</Label>
-              <Select value={status} onValueChange={setStatus}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Select status" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All</SelectItem>
-                  <SelectItem value="paid">Paid</SelectItem>
-                  <SelectItem value="pending">Pending</SelectItem>
-                  <SelectItem value="partial">Partial</SelectItem>
-                  <SelectItem value="sent">Sent</SelectItem>
-                  <SelectItem value="overdue">Overdue</SelectItem>
-                </SelectContent>
-              </Select>
+              <h2 className="text-sm font-normal text-muted-foreground">
+                {view === "unpaid" ? "Still to collect" : "Billed"}
+              </h2>
+              <p className="figure mt-1.5 text-3xl">
+                <Ticker text={formatCurrency(found.total)} settled />
+              </p>
             </div>
-            <div>
-              <Label htmlFor="invoice-from" className="mb-2 block">From</Label>
-              <Input id="invoice-from" type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
-            </div>
-            <div>
-              <Label htmlFor="invoice-to" className="mb-2 block">To</Label>
-              <Input id="invoice-to" type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
-            </div>
-            <Button variant="outline" onClick={handleExportCsv}>
-              <Download /> Export CSV
+            <Button
+              variant="outline"
+              className="h-11"
+              disabled={found.shown.length === 0}
+              onClick={() => exportInvoicesCsv(found.shown)}
+            >
+              <Download aria-hidden /> Export {found.shown.length}
             </Button>
           </div>
 
-          {loading ? (
-            <div className="py-8 text-sm text-muted-foreground">Loading invoices…</div>
-          ) : filtered.length === 0 ? (
-            <EmptyState
-              icon={Receipt}
-              title={invoices.length === 0 ? "No invoices yet" : "No invoice matches"}
-              description={
-                invoices.length === 0
-                  ? "Every invoice you create is kept here."
-                  : "Try a different name, status or date."
-              }
-              actionLabel="Create an invoice"
-              onAction={() => navigate({ to: "/billing" })}
+          <div className="mt-4 flex flex-col gap-2 xl:flex-row">
+            <Segmented
+              label="Which bills"
+              options={[
+                { value: "all", label: `All (${found.count})` },
+                { value: "unpaid", label: `Not paid (${found.unpaidCount})` },
+              ]}
+              value={view}
+              onChange={(next) => narrow(() => setView(next))}
+              className="xl:w-72"
             />
-          ) : (
-            <div className="-mx-4 divide-y divide-border border-t border-border md:-mx-5">
-              {filtered.slice(0, visibleCount).map((invoice) => {
-                const customer = customerMap.get(invoice.customerId);
-                const outstanding = getInvoiceOutstanding(invoice);
-                const profit = calculateInvoiceProfit(invoice);
-                const isExpanded = expandedId === invoice.id;
-                const isUnpaid = invoice.status !== "paid";
+            <div className="relative flex-1">
+              <Search
+                aria-hidden
+                className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+              />
+              <Input
+                type="search"
+                aria-label="Find a bill"
+                placeholder="Customer, number or product"
+                value={query}
+                onChange={(event) => narrow(() => setQuery(event.target.value))}
+                className="h-12 pl-10 text-base md:text-base"
+              />
+            </div>
+          </div>
 
-                return (
-                  <div
-                    key={invoice.id}
-                    className={isExpanded ? "bg-muted" : undefined}
-                  >
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 md:px-5">
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-medium">{invoice.customer}</span>
-                          <PaymentStatusBadge status={invoice.status} />
-                          {duplicateIds.has(invoice.id) && (
-                            <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-warning/20 text-warning inline-flex items-center gap-1">
-                              <AlertTriangle className="h-3 w-3" /> Possible duplicate
+          <div
+            role="group"
+            aria-label="When"
+            className="-mx-4 mt-3 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none] md:mx-0 md:flex-wrap md:px-0"
+          >
+            {PERIODS.map((item) => (
+              <Button
+                key={item.value}
+                variant={period === item.value ? "default" : "outline"}
+                aria-pressed={period === item.value}
+                className="h-11 shrink-0 pointer-fine:h-9"
+                onClick={() => narrow(() => setPeriod(item.value))}
+              >
+                {item.label}
+              </Button>
+            ))}
+          </div>
+          {period === "custom" && (
+            <motion.div
+              initial={{ opacity: 0, y: -6 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.16, ease: "easeOut" }}
+              className="mt-3 grid grid-cols-2 gap-3"
+            >
+              {(["from", "to"] as const).map((edge) => (
+                <label key={edge} className="text-sm font-medium">
+                  {edge === "from" ? "From" : "To"}
+                  <Input
+                    type="date"
+                    value={custom[edge]}
+                    min={edge === "to" ? custom.from : undefined}
+                    max={edge === "from" ? custom.to : undefined}
+                    onChange={(event) =>
+                      narrow(() =>
+                        setCustom((current) => ({ ...current, [edge]: event.target.value })),
+                      )
+                    }
+                    className="mt-1.5 h-11 px-2 text-base md:text-sm"
+                  />
+                </label>
+              ))}
+            </motion.div>
+          )}
+
+          {failed && (
+            <p role="status" className="mt-3 text-sm text-muted-foreground">
+              The connection is down. These are the last figures.
+            </p>
+          )}
+
+          {pages.map((day) => (
+            <section key={day.key} aria-label={day.label} className="mt-5">
+              <h3 className="flex items-baseline justify-between gap-3 border-b border-foreground px-3 pb-2 text-sm font-semibold max-md:-mx-4 max-md:px-4">
+                {day.label}
+                <span className="font-normal text-muted-foreground">
+                  {day.bills.length === 1 ? "1 bill" : `${day.bills.length} bills`},{" "}
+                  {formatCurrency(day.total)}
+                </span>
+              </h3>
+              <ul>
+                <AnimatePresence initial={false} mode="popLayout">
+                  {day.shown.map((invoice) => {
+                    const due = getInvoiceOutstanding(invoice);
+                    return (
+                      <OpenRow
+                        key={invoice.id}
+                        label={`Open ${invoice.id}, ${invoice.customer}`}
+                        group="invoice-here"
+                        current={!isPhone && chosen?.id === invoice.id}
+                        onOpen={() => {
+                          setNotice(null);
+                          setChosenId(invoice.id);
+                        }}
+                      >
+                        <span className="pointer-events-none min-w-0 flex-1">
+                          <span className="block truncate font-medium">{invoice.customer}</span>
+                          <span className="block truncate text-sm text-muted-foreground">
+                            {formatTime(invoice.createdAt)}, {invoice.id}
+                          </span>
+                        </span>
+                        <span className="pointer-events-none text-right">
+                          <span className="block font-semibold">
+                            {formatCurrency(invoice.amount)}
+                          </span>
+                          {(due > 0 || repeats.has(invoice.id)) && (
+                            <span className="block text-sm text-tint-foreground">
+                              {repeats.has(invoice.id)
+                                ? "Made twice?"
+                                : due < invoice.amount
+                                  ? `${formatCurrency(due)} left`
+                                  : "Not paid"}
                             </span>
                           )}
-                          {customer && isBestCustomer(customer) && (
-                            <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-accent-brand/15 text-accent-brand inline-flex items-center gap-1">
-                              <Star className="h-3 w-3" /> VIP
-                            </span>
-                          )}
-                        </div>
-                        <div className="mt-0.5 text-sm text-muted-foreground">
-                          {invoice.id}, {formatDate(invoice.createdAt)}
-                          {isUnpaid && `, due ${formatDate(invoice.dueDate)}`}
-                        </div>
-                      </div>
-
-                      <div className="text-right shrink-0">
-                        <div className="font-medium">{formatCurrency(invoice.amount)}</div>
-                        {isUnpaid && outstanding < invoice.amount && (
-                          <div className="text-sm text-destructive">
-                            {formatCurrency(outstanding)} left
-                          </div>
-                        )}
-                      </div>
-
-                      <div className="flex w-full shrink-0 gap-1 sm:w-auto sm:min-w-60 sm:justify-end">
-                        {isUnpaid && (
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            disabled={updatingInvoiceId === invoice.id}
-                            onClick={() => void handleMarkPaid(invoice.id)}
-                          >
-                            Mark paid
-                          </Button>
-                        )}
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => handleRepeatInvoice(invoice)}
-                        >
-                          <Copy /> Repeat
-                        </Button>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="ghost"
-                          aria-expanded={isExpanded}
-                          aria-label={`Details of ${invoice.id}`}
-                          onClick={() => setExpandedId(isExpanded ? null : invoice.id)}
-                        >
-                          Details {isExpanded ? <ChevronUp /> : <ChevronDown />}
-                        </Button>
-                      </div>
-                    </div>
-
-                    {isExpanded && business && (
-                      <div className="space-y-4 px-4 pb-5 md:px-5">
-                        <InvoiceActions
-                          invoice={invoice}
-                          business={business}
-                          customer={customer}
-                          compact
+                        </span>
+                        <ChevronRight
+                          aria-hidden
+                          className="pointer-events-none h-4 w-4 shrink-0 text-muted-foreground"
                         />
+                      </OpenRow>
+                    );
+                  })}
+                </AnimatePresence>
+              </ul>
+            </section>
+          ))}
 
-                        {invoice.paymentHistory.length > 0 && (
-                          <div>
-                            <h4 className="text-sm font-semibold mb-2">Payment History</h4>
-                            <div className="space-y-2">
-                              {invoice.paymentHistory.map((entry, index) => (
-                                <div
-                                  key={`${entry.date}-${index}`}
-                                  className="flex justify-between text-sm rounded-lg border p-2 bg-background"
-                                >
-                                  <div>
-                                    <span>
-                                      {formatDate(entry.paidAt ?? entry.date)}, {entry.method}
-                                    </span>
-                                    {entry.note && (
-                                      <p className="text-xs text-muted-foreground mt-0.5">
-                                        {entry.note}
-                                      </p>
-                                    )}
-                                  </div>
-                                  <span className="font-medium">
-                                    {formatCurrency(paymentsFor(invoice)[index].amount)}
-                                  </span>
-                                </div>
-                              ))}
-                            </div>
-                          </div>
-                        )}
-
-                        {invoice.status !== "paid" && (
-                          <div className="rounded-lg border p-3 bg-background space-y-3">
-                            <h4 className="text-sm font-semibold">Add Payment</h4>
-                            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                              <div>
-                                <Label
-                                  htmlFor={`payment-amount-${invoice.id}`}
-                                  className="mb-1 block text-xs"
-                                >
-                                  Amount
-                                </Label>
-                                <Input
-                                  id={`payment-amount-${invoice.id}`}
-                                  type="number"
-                                  step="0.01"
-                                  min="0"
-                                  value={newPayment.amount}
-                                  onChange={(e) =>
-                                    setNewPayment({ ...newPayment, amount: e.target.value })
-                                  }
-                                  placeholder="Amount"
-                                />
-                              </div>
-                              <div>
-                                <Label
-                                  htmlFor={`payment-method-${invoice.id}`}
-                                  className="mb-1 block text-xs"
-                                >
-                                  Method
-                                </Label>
-                                <Select
-                                  value={newPayment.method}
-                                  onValueChange={(v) => setNewPayment({ ...newPayment, method: v })}
-                                >
-                                  <SelectTrigger id={`payment-method-${invoice.id}`}>
-                                    <SelectValue placeholder="Payment Method" />
-                                  </SelectTrigger>
-                                  <SelectContent>
-                                    <SelectItem value="Cash">Cash</SelectItem>
-                                    <SelectItem value="UPI">UPI</SelectItem>
-                                    
-                                  </SelectContent>
-                                </Select>
-                              </div>
-                              <div>
-                                <Label
-                                  htmlFor={`payment-note-${invoice.id}`}
-                                  className="mb-1 block text-xs"
-                                >
-                                  Note
-                                </Label>
-                                <Input
-                                  id={`payment-note-${invoice.id}`}
-                                  value={newPayment.note}
-                                  onChange={(e) =>
-                                    setNewPayment({ ...newPayment, note: e.target.value })
-                                  }
-                                  placeholder="Note (optional)"
-                                />
-                              </div>
-                            </div>
-                            <Button
-                              size="sm"
-                              onClick={() => handleAddPayment(invoice.id)}
-                              disabled={
-                                !newPayment.amount ||
-                                Number(newPayment.amount) <= 0 ||
-                                updatingInvoiceId === invoice.id
-                              }
-                            >
-                              <Plus className="h-3.5 w-3.5 mr-1" />
-                              {updatingInvoiceId === invoice.id ? "Adding..." : "Add Payment"}
-                            </Button>
-                          </div>
-                        )}
-
-                        <p className="text-sm text-muted-foreground">
-                          {profit === null
-                            ? "Profit is not known, because a product had no cost price."
-                            : `Profit ${formatCurrency(profit)}.`}
-                          {invoice.paidAt && ` Last paid ${formatDate(invoice.paidAt)}.`}
-                        </p>
-
-                        <div>
-                          <h4 className="text-sm font-semibold mb-2">Products</h4>
-                          <div className="space-y-1 text-sm">
-                            {invoice.lineItems.map((item, index) => (
-                              <div
-                                key={`${item.productId}-${index}`}
-                                className="flex justify-between"
-                              >
-                                <span>
-                                  {item.productName} × {item.quantity}
-                                </span>
-                                <span>{formatCurrency(item.lineTotal)}</span>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-              {filtered.length > visibleCount && (
-                <div className="px-5 pt-4 text-center">
-                  <Button variant="outline" onClick={() => setVisibleCount((n) => n + PAGE_SIZE)}>
-                    Show {Math.min(PAGE_SIZE, filtered.length - visibleCount)} more of{" "}
-                    {filtered.length - visibleCount}
-                  </Button>
-                </div>
+          {found.shown.length === 0 && (
+            <div className="py-10 text-center">
+              <p className="text-muted-foreground">
+                {view === "unpaid" && !query.trim()
+                  ? "Everything here is paid."
+                  : "No bill matches."}
+              </p>
+              {filtered && (
+                <Button
+                  variant="outline"
+                  className="mt-3 h-11"
+                  onClick={() =>
+                    narrow(() => {
+                      setQuery("");
+                      setPeriod("any");
+                      setView("all");
+                    })
+                  }
+                >
+                  Show every bill
+                </Button>
               )}
             </div>
           )}
-        </PageSection>
-
-        <div className="grid lg:grid-cols-2 gap-6">
-          <PageSection title="Top unpaid customers">
-            {topUnpaid.length === 0 ? (
-              <EmptyState
-                icon={AlertTriangle}
-                title={loading ? "Loading invoices..." : "No payments yet."}
-                description={loading ? "" : "Outstanding balances will appear here once invoices start to be paid."}
-              />
-            ) : (
-              <div className="-my-1 divide-y divide-border">
-                {topUnpaid.map((row) => (
-                  <div key={row.id} className="flex justify-between gap-3 py-2.5">
-                    <span className="font-medium">{row.name}</span>
-                    <span className="text-destructive font-semibold">
-                      {formatCurrency(row.pendingAmount)}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </PageSection>
-
-          <PageSection title="Most purchased products" description="In the invoices shown above">
-            {topProducts.length === 0 ? (
-              <EmptyState
-                icon={Receipt}
-                title={loading ? "Loading invoices..." : "Generate your first invoice."}
-                description={loading ? "" : "Once invoices are created, your most purchased products will appear here."}
-              />
-            ) : (
-              <div className="-my-1 divide-y divide-border">
-                {topProducts.map((product) => (
-                  <div
-                    key={product.name}
-                    className="flex justify-between gap-3 py-2.5"
-                  >
-                    <span>{product.name}</span>
-                    <span className="font-medium">
-                      {product.units} sold, {formatCurrency(product.revenue)}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </PageSection>
+          {found.shown.length > limit && (
+            <Button
+              variant="outline"
+              className="mt-4 h-11 w-full"
+              onClick={() => setLimit((current) => current + PAGE_SIZE)}
+            >
+              Show {Math.min(PAGE_SIZE, found.shown.length - limit)} more
+            </Button>
+          )}
         </div>
+
+        <SidePanel
+          isPhone={isPhone}
+          label={chosen ? `Bill ${chosen.id}` : "Bill"}
+          id={chosen?.id}
+          onClose={() => setChosenId(null)}
+        >
+          {chosen && (
+            <InvoiceDetail
+              key={chosen.id}
+              invoice={chosen}
+              business={shop.business}
+              customer={shop.customers.find((item) => item.id === chosen.customerId)}
+              repeats={repeats.get(chosen.id)}
+              reminded={reminded.has(chosen.customerId)}
+              notice={notice}
+              // One message for everything they owe, not one for each bill.
+              onRemind={() => {
+                setChosenId(chosen.id);
+                const debt = whoOwes(shop.invoices, new Date()).find(
+                  (item) => item.customerId === chosen.customerId,
+                );
+                const customer = shop.customers.find((item) => item.id === chosen.customerId);
+                if (debt) remind(debt, customer?.phone ?? "", shop.business);
+              }}
+              onPaid={() => {
+                setChosenId(chosen.id);
+                void load();
+              }}
+            />
+          )}
+        </SidePanel>
       </div>
     </DashboardLayout>
   );

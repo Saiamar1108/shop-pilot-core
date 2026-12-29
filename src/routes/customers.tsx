@@ -35,6 +35,9 @@ import { cn } from "@/lib/utils";
 export const Route = createFileRoute("/customers")({
   ssr: false, // the session lives in the browser, so the server cannot check it
   beforeLoad: requireAuth,
+  // ?open=<customer id> opens that customer
+  validateSearch: (search: Record<string, unknown>): { open?: string } =>
+    typeof search.open === "string" ? { open: search.open } : {},
   head: () => ({ meta: [{ title: "Customers — ShopPilot AI" }] }),
   component: CustomersPage,
 });
@@ -54,6 +57,8 @@ const owedFor = (days: number) =>
 
 function CustomersPage() {
   const isPhone = useIsMobile();
+  const { open } = Route.useSearch();
+  const navigate = Route.useNavigate();
   const { reminded, notice, setNotice, remind } = useReminder();
   const [shop, setShop] = useState<Shop | null>(null);
   const [failed, setFailed] = useState(false);
@@ -90,6 +95,12 @@ function CustomersPage() {
     );
     return () => stops.forEach((stop) => stop());
   }, [load]);
+
+  useEffect(() => {
+    if (!open || !shop) return;
+    setChosenId(open);
+    void navigate({ search: {}, replace: true });
+  }, [open, shop, navigate]);
 
   const book = useMemo(() => {
     const debts = shop ? whoOwes(shop.invoices, new Date()) : [];

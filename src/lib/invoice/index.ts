@@ -3,7 +3,6 @@ export {
   buildUpiPaymentUrl,
   debtReminder,
   generateInvoiceWhatsAppMessage,
-  generateReminderMessage,
   getInvoiceOutstanding,
   normalizePhoneForWhatsApp,
   openWhatsApp,
@@ -16,8 +15,4 @@ export {
   calculateInvoiceProfit,
   detectDuplicateInvoices,
   exportInvoicesCsv,
-  getCustomerLifetimeValue,
-  getMostPurchasedProducts,
-  getTopUnpaidCustomers,
-  isBestCustomer,
 } from "@/lib/invoice/intelligence";

@@ -34,6 +34,7 @@ import {
   whoOwes,
   type NextStep,
 } from "@/lib/day-book";
+import { formatTime } from "@/lib/format-date";
 import { onOrder } from "@/lib/reorder";
 import { takeChanges } from "@/lib/shop-changes";
 import { cn } from "@/lib/utils";
@@ -59,8 +60,6 @@ const spring = { type: "spring", stiffness: 480, damping: 42 } as const;
 
 const firstName = (name: string) => name.split(" ")[0];
 const dayCount = (days: number) => (days === 1 ? "1 day" : `${days} days`);
-const timeOf = (iso: string) =>
-  new Date(iso).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
 
 /** What to do, why, and what the button says. */
 function describe(step: NextStep) {
@@ -324,11 +323,17 @@ function OverviewPage() {
                     className="relative isolate -mx-4 flex min-h-14 items-center gap-3 border-t border-border px-4 md:-mx-5 md:px-5"
                   >
                     {changes?.paidIds.includes(payment.invoiceId) && <Wash />}
+                    <Link
+                      to="/invoices"
+                      search={{ open: payment.invoiceId }}
+                      aria-label={`Open ${payment.invoiceId}, ${payment.customer}`}
+                      className="absolute inset-0 transition-colors hover:bg-foreground/[0.03]"
+                    />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-medium">{payment.customer}</span>
                       <span className="text-sm text-muted-foreground">{payment.invoiceId}</span>
                     </span>
-                    <span className="text-sm text-muted-foreground">{timeOf(payment.at)}</span>
+                    <span className="text-sm text-muted-foreground">{formatTime(payment.at)}</span>
                     <span className="min-w-16 text-right font-semibold">
                       {formatCurrency(payment.amount)}
                     </span>

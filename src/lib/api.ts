@@ -594,19 +594,6 @@ export async function updateInvoicePayment(
   return normalizeInvoice(unwrap(response));
 }
 
-export async function addInvoicePayment(
-  id: string,
-  payload: { amount: number; paymentMethod?: string; note?: string },
-) {
-  const current = (await getInvoices()).find((invoice) => invoice.id === id || invoice._id === id);
-  const paidAmount = Number(current?.paidAmount || 0) + Number(payload.amount || 0);
-  return updateInvoicePayment(id, {
-    status: paidAmount >= Number(current?.total || 0) ? "paid" : "partial",
-    paidAmount,
-    paymentMethod: payload.paymentMethod,
-  });
-}
-
 export async function getSettings() {
   return cachedFetch("settings", async () => {
     const response = await api.get<
