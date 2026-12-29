@@ -14,7 +14,6 @@ import { cn } from "@/lib/utils";
 import { createProduct, deleteProduct, getProducts, getSettings, type Product, updateProduct, getSuppliers, type Supplier } from "@/lib/api";
 import { subscribeToCache } from "@/lib/apiCache";
 import { formatCurrency } from "@/lib/currency";
-import { Toaster } from "@/components/ui/sonner";
 import { getExpiryStatus, formatExpiryDate } from "@/lib/inventory";
 import { requireAuth } from "@/lib/auth-guard";
 
@@ -494,7 +493,6 @@ function InventoryPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-      <Toaster position="top-right" />
     </DashboardLayout>
   );
 }

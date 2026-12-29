@@ -81,12 +81,7 @@ export function generateInvoiceWhatsAppMessage({
 }: InvoiceMessageContext) {
   const shopName = business.storeName || "ShopPilot Store";
   const pendingAmount = getInvoiceOutstanding(invoice);
-  const paymentLink = buildUpiPaymentUrl({
-    upiId: resolveUpiId(business),
-    payeeName: shopName,
-    amount: invoice.amount,
-    note: `Invoice ${invoice.id}`,
-  });
+  const paymentLink = paymentLinkFor(invoice, business);
 
   const lines = [
     `🏪 ${shopName}`,
@@ -126,7 +121,9 @@ export function generateInvoiceWhatsAppMessage({
     "━━━━━━━━━━━━━━━━━━",
     "",
     `Subtotal: ${formatCurrency(invoice.subtotal)}`,
-    `Tax (${(invoice.taxRate * 100).toFixed(1)}%): ${formatCurrency(invoice.tax)}`,
+    ...(invoice.tax > 0
+      ? [`Tax (${(invoice.taxRate * 100).toFixed(1)}%): ${formatCurrency(invoice.tax)}`]
+      : []),
   );
 
   if (invoice.discount > 0) {
@@ -168,12 +165,7 @@ export function generateReminderMessage({
 }: InvoiceMessageContext) {
   const shopName = business.storeName || "Our Store";
   const pending = getInvoiceOutstanding(invoice);
-  const paymentLink = buildUpiPaymentUrl({
-    upiId: resolveUpiId(business),
-    payeeName: shopName,
-    amount: pending,
-    note: `Invoice ${invoice.id}`,
-  });
+  const paymentLink = paymentLinkFor(invoice, business);
 
   const lines = [
     `Hello ${customer?.name || invoice.customer},`,
@@ -205,15 +197,6 @@ export function generateReminderMessage({
   return lines.join("\n");
 }
 
-export function resolveUpiId(business: BusinessProfile) {
-  if (business.upiId?.trim()) return business.upiId.trim();
-  const digits = business.phone.replace(/\D/g, "");
-  if (digits.length >= 10) {
-    return `${digits.slice(-10)}@upi`;
-  }
-  return "";
-}
-
 export function buildUpiPaymentUrl({
   upiId,
   payeeName,
@@ -230,44 +213,28 @@ export function buildUpiPaymentUrl({
   const pa = upiId.trim();
   if (!pa) return "";
 
-  const params = new URLSearchParams();
-  params.set("pa", pa);
-  if (payeeName) params.set("pn", payeeName.slice(0, 50));
-  if (amount > 0) params.set("am", amount.toFixed(2));
-  if (note) params.set("tn", note.slice(0, 80));
-  if (transactionRef) params.set("tr", transactionRef.slice(0, 35));
-  params.set("cu", "INR");
-  return `upi://pay?${params.toString()}`;
+  // UPI apps show "+" as a plus sign, so spaces must be written as %20.
+  const fields = [
+    ["pn", payeeName.slice(0, 50)],
+    ["am", amount > 0 ? amount.toFixed(2) : ""],
+    ["tn", note?.slice(0, 80)],
+    ["tr", transactionRef?.slice(0, 35)],
+    ["cu", "INR"],
+  ]
+    .filter(([, value]) => value)
+    .map(([key, value]) => `${key}=${encodeURIComponent(value as string)}`);
+  return `upi://pay?pa=${pa}&${fields.join("&")}`;
 }
 
-export function buildQrImageUrl(paymentUrl: string, size = 200) {
-  if (!paymentUrl) return "";
-  return `https://api.qrserver.com/v1/create-qr-code/?size=${size}x${size}&data=${encodeURIComponent(paymentUrl)}`;
-}
-
-export function generatePaymentQRCode({
-  business,
-  amount,
-  note,
-  transactionRef,
-  size = 200,
-}: {
-  business: BusinessProfile;
-  amount: number;
-  note?: string;
-  transactionRef?: string;
-  size?: number;
-}) {
-  const paymentUrl = buildUpiPaymentUrl({
-    upiId: business.upiId?.trim() || "",
+/** Empty when nothing is owed, or the shop has not added its UPI ID. */
+export function paymentLinkFor(invoice: Invoice, business: BusinessProfile) {
+  const owed = getInvoiceOutstanding(invoice);
+  if (owed <= 0) return "";
+  return buildUpiPaymentUrl({
+    upiId: business.upiId ?? "",
     payeeName: business.storeName,
-    amount,
-    note,
-    transactionRef,
+    amount: owed,
+    note: invoice.id,
+    transactionRef: invoice.id,
   });
-
-  return {
-    paymentUrl,
-    qrImageUrl: buildQrImageUrl(paymentUrl, size),
-  };
 }

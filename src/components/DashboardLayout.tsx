@@ -16,6 +16,7 @@ import {
   Package,
   Plus,
   Receipt,
+  RotateCcw,
   Settings,
   Sun,
   Truck,
@@ -33,11 +34,14 @@ import {
   clearNotifications,
   getNotifications,
   markNotificationRead,
+  resetDemoShop,
   type NotificationItem,
 } from "@/lib/api";
 import { subscribeToCache } from "@/lib/apiCache";
 import { DATA_REFRESH_EVENT } from "@/lib/live-refresh";
+import { clearDraft } from "@/lib/bill-storage";
 import { cn } from "@/lib/utils";
+import { toast } from "sonner";
 
 type NavItem = { to: string; label: string; icon: LucideIcon };
 
@@ -83,9 +87,12 @@ const DEMO_EMAIL = "demo@shoppilot.ai";
 export function DashboardLayout({
   children,
   title,
+  fill = false,
 }: {
   children: React.ReactNode;
   title?: string;
+  /** The page takes exactly the screen, with its own scrolling and its keys at the bottom. */
+  fill?: boolean;
 }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const navigate = useNavigate();
@@ -95,6 +102,7 @@ export function DashboardLayout({
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [notifOpen, setNotifOpen] = useState(false);
+  const [resetting, setResetting] = useState(false);
 
   const unreadLabel = useMemo(
     () => (unreadCount > 99 ? "99+" : String(unreadCount)),
@@ -149,6 +157,18 @@ export function DashboardLayout({
     const data = await getNotifications();
     setNotifications(data.notifications);
     setUnreadCount(data.unreadCount);
+  };
+
+  const resetDemo = async () => {
+    setResetting(true);
+    try {
+      await resetDemoShop();
+      clearDraft();
+      window.location.reload();
+    } catch {
+      setResetting(false);
+      toast.error("The demo shop was not reset. Check the connection and try again.");
+    }
   };
 
   const markAllRead = async () => {
@@ -251,6 +271,16 @@ export function DashboardLayout({
                 onClick={lockDashboard}
               >
                 <Lock /> Lock dashboard
+              </Button>
+            )}
+            {user?.email === DEMO_EMAIL && (
+              <Button
+                variant="ghost"
+                className="w-full justify-start px-3 font-normal"
+                disabled={resetting}
+                onClick={() => void resetDemo()}
+              >
+                <RotateCcw /> {resetting ? "Resetting…" : "Reset demo shop"}
               </Button>
             )}
             <Button
@@ -377,7 +407,12 @@ export function DashboardLayout({
 
         <main
           id="main"
-          className="mx-auto w-full max-w-[1400px] flex-1 px-4 pb-24 pt-4 md:px-6 md:pt-6 lg:pb-10"
+          className={cn(
+            "mx-auto w-full max-w-[1400px] flex-1",
+            fill
+              ? "h-[calc(100dvh-7rem-env(safe-area-inset-bottom))] min-h-[26rem] flex-none md:h-[calc(100dvh-7.5rem-env(safe-area-inset-bottom))] lg:h-[calc(100dvh-4rem)]"
+              : "px-4 pb-24 pt-4 md:px-6 md:pt-6 lg:pb-10",
+          )}
         >
           {isLocked ? (
             <div className="flex h-[50vh] items-center justify-center">
@@ -391,7 +426,7 @@ export function DashboardLayout({
 
       <nav
         aria-label="Quick"
-        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-border bg-card pb-[env(safe-area-inset-bottom)] lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-border bg-background pb-[env(safe-area-inset-bottom)] lg:hidden"
       >
         {mobileTabs.map((item) => {
           const active = isActive(item.to);

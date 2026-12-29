@@ -1,4 +1,4 @@
-import { forwardRef, type ComponentProps } from "react";
+import { forwardRef, useEffect, type ChangeEvent, type ComponentProps } from "react";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 
@@ -11,6 +11,18 @@ type AuthFormFieldProps = ComponentProps<"input"> & {
 export const AuthFormField = forwardRef<HTMLInputElement, AuthFormFieldProps>(
   ({ label, error, hint, className, id, ...props }, ref) => {
     const fieldId = id || props.name;
+    const { onChange, value } = props;
+
+    // On a slow phone, people and password managers fill this in before React is
+    // running. Pick that text up, or the form would call a filled field empty.
+    useEffect(() => {
+      const field = fieldId ? (document.getElementById(fieldId) as HTMLInputElement | null) : null;
+      if (field?.value && field.value !== value) {
+        onChange?.({ target: field, currentTarget: field } as ChangeEvent<HTMLInputElement>);
+      }
+      // only once, when React takes over the field
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
 
     return (
       <div className="space-y-2">

@@ -1,14 +1,12 @@
 export {
   STORE_POLICIES,
-  buildQrImageUrl,
   buildUpiPaymentUrl,
   generateInvoiceWhatsAppMessage,
-  generatePaymentQRCode,
   generateReminderMessage,
   getInvoiceOutstanding,
   normalizePhoneForWhatsApp,
   openWhatsApp,
-  resolveUpiId,
+  paymentLinkFor,
 } from "@/lib/invoice/messages";
 
 export { downloadInvoicePDF, generateInvoicePDF, shareInvoicePDF } from "@/lib/invoice/pdf";

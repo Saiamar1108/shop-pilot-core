@@ -26,11 +26,17 @@ test("a reset undoes what visitors did and brings today's sales back", async () 
   const customers = (await demo("GET", "/customers")).body.data;
   const todays = invoices.filter((invoice) => new Date(invoice.createdAt).toDateString() === today);
 
-  assert.ok(products.some((item) => item.sku === product.sku), "deleted product was not restored");
+  assert.ok(
+    products.some((item) => item.sku === product.sku),
+    "deleted product was not restored",
+  );
   assert.ok(todays.length >= 5, `only ${todays.length} sales today`);
   assert.ok(todays.reduce((sum, invoice) => sum + invoice.paidAmount, 0) > 0);
   assert.ok(todays.every((invoice) => new Date(invoice.createdAt) <= new Date()));
-  assert.ok(products.some((item) => item.stock <= 10), "nothing is running low");
+  assert.ok(
+    products.some((item) => item.stock <= 10),
+    "nothing is running low",
+  );
   assert.equal(customers.filter((customer) => customer.name.startsWith("Rahul")).length, 1);
 });
 

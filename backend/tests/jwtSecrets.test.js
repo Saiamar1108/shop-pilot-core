@@ -12,7 +12,10 @@ function loadConfig(overrides) {
   });
 }
 
-const goodSecrets = { JWT_ACCESS_SECRET: "a-real-secret", JWT_REFRESH_SECRET: "another-real-secret" };
+const goodSecrets = {
+  JWT_ACCESS_SECRET: "a-real-secret",
+  JWT_REFRESH_SECRET: "another-real-secret",
+};
 
 test("production refuses to start when a login secret is missing", () => {
   for (const name of Object.keys(goodSecrets)) {
@@ -25,7 +28,11 @@ test("production refuses to start when a login secret is missing", () => {
 
 test("production refuses secrets that are published in this repository", () => {
   for (const secret of ["dev-access-secret-change-me", "change-this-access-secret-in-production"]) {
-    const result = loadConfig({ NODE_ENV: "production", ...goodSecrets, JWT_ACCESS_SECRET: secret });
+    const result = loadConfig({
+      NODE_ENV: "production",
+      ...goodSecrets,
+      JWT_ACCESS_SECRET: secret,
+    });
 
     assert.notEqual(result.status, 0, `${secret} was accepted`);
     assert.match(result.stderr, /JWT_ACCESS_SECRET must be set/);

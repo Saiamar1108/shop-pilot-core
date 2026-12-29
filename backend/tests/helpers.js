@@ -100,7 +100,13 @@ async function startApi() {
       id: registered.body.data.shop.id,
       request: as,
       addProduct: (fields) =>
-        created("/products", { category: "Grocery", stock: 100, price: 100, costPrice: 60, ...fields }),
+        created("/products", {
+          category: "Grocery",
+          stock: 100,
+          price: 100,
+          costPrice: 60,
+          ...fields,
+        }),
       addCustomer: () =>
         created("/customers", { name: "Asha", email: "asha@example.com", phone: "9876543210" }),
       addInvoice: (customer, product, quantity = 1) =>
@@ -117,9 +123,13 @@ async function startApi() {
 
   // Returns a request function that acts as an existing account.
   async function login(email, password) {
-    const response = await request("POST", "/auth/login", { ip: "10.0.2.1", body: { email, password } });
+    const response = await request("POST", "/auth/login", {
+      ip: "10.0.2.1",
+      body: { email, password },
+    });
     if (response.status !== 200) throw new Error(JSON.stringify(response));
-    return (method, url, body) => request(method, url, { token: response.body.data.accessToken, body });
+    return (method, url, body) =>
+      request(method, url, { token: response.body.data.accessToken, body });
   }
 
   return { createShop, login, stop };

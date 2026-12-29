@@ -57,19 +57,23 @@ test("switching account without a logout, as after an expired session, starts cl
   assert.deepEqual(await customerNames(), ["customer of d@shop"]);
 });
 
-test("a request still running at logout cannot fill the next shop's cache", { timeout: 10000 }, async () => {
-  await auth.loginAccount({ email: "e@shop", password: "x" });
-  let release;
-  let arrived;
-  const requestArrived = new Promise((resolve) => (arrived = resolve));
-  holdNextCustomers = { arrived, release: new Promise((resolve) => (release = resolve)) };
-  const slowRequest = api.getCustomers();
-  await requestArrived;
+test(
+  "a request still running at logout cannot fill the next shop's cache",
+  { timeout: 10000 },
+  async () => {
+    await auth.loginAccount({ email: "e@shop", password: "x" });
+    let release;
+    let arrived;
+    const requestArrived = new Promise((resolve) => (arrived = resolve));
+    holdNextCustomers = { arrived, release: new Promise((resolve) => (release = resolve)) };
+    const slowRequest = api.getCustomers();
+    await requestArrived;
 
-  await auth.logoutAccount();
-  await auth.loginAccount({ email: "f@shop", password: "x" });
-  release();
-  await slowRequest;
+    await auth.logoutAccount();
+    await auth.loginAccount({ email: "f@shop", password: "x" });
+    release();
+    await slowRequest;
 
-  assert.deepEqual(await customerNames(), ["customer of f@shop"]);
-});
+    assert.deepEqual(await customerNames(), ["customer of f@shop"]);
+  },
+);

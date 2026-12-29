@@ -12,8 +12,12 @@ import { useEffect, type ReactNode, lazy, Suspense } from "react";
 
 const OnboardingFlow = lazy(() => import("@/components/onboarding/OnboardingFlow"));
 
+import plex500 from "../assets/fonts/plex-condensed-latin-500.woff2?url";
+import plex700 from "../assets/fonts/plex-condensed-latin-700.woff2?url";
+import plexRupee700 from "../assets/fonts/plex-condensed-latin-ext-700.woff2?url";
 import appCss from "../styles.css?url";
 import { reportShopPilotError } from "../lib/error-reporting";
+import { Toaster } from "sonner";
 import { AuthProvider } from "../contexts/AuthContext";
 import { ThemeProvider } from "../contexts/ThemeContext";
 
@@ -81,7 +85,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
   head: () => ({
     meta: [
       { charSet: "utf-8" },
-      { name: "viewport", content: "width=device-width, initial-scale=1" },
+      { name: "viewport", content: "width=device-width, initial-scale=1, interactive-widget=resizes-content" },
       { title: "ShopPilot AI — Run Your Business Smarter with AI" },
       {
         name: "description",
@@ -93,12 +97,14 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { property: "og:type", content: "website" },
     ],
     links: [
-      { rel: "preconnect", href: "https://fonts.googleapis.com" },
-      { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
-      {
-        rel: "stylesheet",
-        href: "https://fonts.googleapis.com/css2?family=Anek+Latin:wdth,wght@75..125,400..800&display=swap",
-      },
+      // the weights every screen needs first
+      ...[plex500, plex700, plexRupee700].map((href) => ({
+        rel: "preload",
+        href,
+        as: "font",
+        type: "font/woff2",
+        crossOrigin: "anonymous" as const,
+      })),
       { rel: "stylesheet", href: appCss },
     ],
   }),
@@ -153,6 +159,7 @@ function RootComponent() {
       <ThemeProvider>
         <AuthProvider>
           <Outlet />
+          <Toaster position="top-center" />
           <Suspense fallback={null}>
             <OnboardingFlow />
           </Suspense>

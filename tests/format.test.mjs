@@ -11,7 +11,13 @@ after(() => app?.close());
 test("chart axes use the short money forms shopkeepers use", async () => {
   const { shortMoney } = await app.load("/src/lib/chart-theme.ts");
 
-  assert.deepEqual([0, 950, 1500, 12000, 150000].map(shortMoney), ["₹0", "₹950", "₹1.5k", "₹12k", "₹1.5L"]);
+  assert.deepEqual([0, 950, 1500, 12000, 150000].map(shortMoney), [
+    "₹0",
+    "₹950",
+    "₹1.5k",
+    "₹12k",
+    "₹1.5L",
+  ]);
 });
 
 test("a missing or broken date shows a placeholder, never raw text", async () => {

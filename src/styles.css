@@ -1,6 +1,7 @@
 @import "tailwindcss" source(none);
 @source "../src";
 @import "tw-animate-css";
+@import "./fonts.css";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -36,115 +37,142 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-key: var(--key);
+  --color-key-foreground: var(--key-foreground);
+  --color-key-edge: var(--key-edge);
+  --color-paper: var(--paper);
+  --color-paper-ink: var(--paper-ink);
+  --color-paper-muted: var(--paper-muted);
+  --color-panel: var(--panel);
+  --color-panel-foreground: var(--panel-foreground);
+  --color-panel-edge: var(--panel-edge);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-border: var(--sidebar-border);
-  --font-display: "Anek Latin", ui-sans-serif, system-ui, sans-serif;
-  --font-sans: "Anek Latin", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Plex", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Plex", ui-sans-serif, system-ui, sans-serif;
 }
 
 :root {
   /*
-   * Colours come from the paper a shop already runs on: the carbon sheet in a
-   * bill book, and the bahi-khata ledger. Red always means money owed or a
-   * destructive action, green always means money received.
+   * A billing machine: grey body, white receipt, black panel, one orange key.
+   * Orange means "press this". Money is never coloured: an amount still owed is
+   * hollow and an amount received is solid.
    */
   --radius: 0.5rem;
-  --background: #f4f6fa;
-  --foreground: #1a2038;
+  --background: #d6d8db;
+  --foreground: #17181b;
   --card: #ffffff;
-  --card-foreground: #1a2038;
+  --card-foreground: #17181b;
   --popover: #ffffff;
-  --popover-foreground: #1a2038;
+  --popover-foreground: #17181b;
 
-  /* Carbon-paper indigo */
-  --primary: #2b3c9e;
+  --primary: #17181b;
   --primary-foreground: #ffffff;
-  --primary-glow: #2b3c9e;
+  --primary-glow: #17181b;
 
-  /* Money received */
-  --accent-brand: #1c7349;
+  --key: #ff5a1a;
+  --key-foreground: #1b0b03;
+  --key-edge: #b23c0c;
+
+  --panel: #1b1c20;
+  --panel-foreground: #ffffff;
+  --panel-edge: #000000;
+
+  --paper: #ffffff;
+  --paper-ink: #17181b;
+  --paper-muted: #5b5e66;
+
+  --accent-brand: #17181b;
   --accent-brand-foreground: #ffffff;
-  --success: #1c7349;
+  --success: #17181b;
   --success-foreground: #ffffff;
 
-  --secondary: #e9ecf4;
-  --secondary-foreground: #1a2038;
-  --muted: #eef1f7;
-  --muted-foreground: #565f7a;
-  --accent: #e6e9f7;
-  --accent-foreground: #2b3c9e;
+  --secondary: #e8e9eb;
+  --secondary-foreground: #17181b;
+  --muted: #eeeff1;
+  --muted-foreground: #4b4e56;
+  --accent: #e8e9eb;
+  --accent-foreground: #17181b;
 
-  /* Ledger red: money owed, and destructive actions */
-  --destructive: #b0232b;
+  /* Problems, and actions that cannot be undone */
+  --destructive: #8f3210;
   --destructive-foreground: #ffffff;
-  --warning: #875300;
+  --warning: #8f3210;
   --warning-foreground: #ffffff;
 
-  --border: #dce0ea;
-  --input: #bdc4d6;
-  --ring: #2b3c9e;
-  --sidebar: #f4f6fa;
-  --sidebar-foreground: #3d4663;
-  --sidebar-border: #dce0ea;
+  --border: #c3c6cb;
+  --input: #888c95;
+  --ring: #17181b;
+  --sidebar: #d6d8db;
+  --sidebar-foreground: #2c2e34;
+  --sidebar-border: #bfc2c8;
 
-  /*
-   * Chart series: collected, pending, profit. Checked for colour-blind readers,
-   * which the money green and ledger red above are not when side by side.
-   */
-  --chart-collected: #3b50c4;
-  --chart-pending: #c27a00;
-  --chart-profit: #008b9c;
+  --chart-collected: #17181b;
+  --chart-pending: #d9480f;
+  --chart-profit: #7b808a;
 
-  /* The duplicate sheet behind a cash memo */
-  --memo-copy: #f3cfd3;
+  --memo-copy: #aeb2ba;
 
-  --shadow-lg: 0 12px 32px -12px rgb(26 32 56 / 0.25);
+  --shadow-lg: 0 14px 28px -14px rgb(0 0 0 / 0.45);
 }
 
+/* The same machine with a black body, in a shop at night. The receipt is still paper. */
 .dark {
-  --background: #10131f;
-  --foreground: #e8ebf5;
-  --card: #181c2c;
-  --card-foreground: #e8ebf5;
-  --popover: #1e2336;
-  --popover-foreground: #e8ebf5;
+  --background: #1a1b1e;
+  --foreground: #ededef;
+  --card: #26282c;
+  --card-foreground: #ededef;
+  --popover: #2d2f34;
+  --popover-foreground: #ededef;
 
-  --primary: #9aa8ff;
-  --primary-foreground: #10131f;
-  --primary-glow: #9aa8ff;
+  --primary: #ededef;
+  --primary-foreground: #17181b;
+  --primary-glow: #ededef;
 
-  --accent-brand: #63cf9a;
-  --accent-brand-foreground: #0b1a12;
-  --success: #63cf9a;
-  --success-foreground: #0b1a12;
+  --key: #ff6a30;
+  --key-foreground: #1b0b03;
+  --key-edge: #a83d12;
 
-  --secondary: #262c42;
-  --secondary-foreground: #e8ebf5;
-  --muted: #20253a;
-  --muted-foreground: #a6aec8;
-  --accent: #2a3152;
-  --accent-foreground: #c3cbff;
+  --panel: #0b0c0e;
+  --panel-foreground: #f4f4f5;
+  --panel-edge: #000000;
 
-  --destructive: #ff8f8c;
-  --destructive-foreground: #2a0a0b;
-  --warning: #f2bd55;
-  --warning-foreground: #241700;
+  --paper: #dedfe2;
+  --paper-ink: #17181b;
+  --paper-muted: #4d5058;
 
-  --border: #2b3149;
-  --input: #465070;
-  --ring: #9aa8ff;
-  --sidebar: #10131f;
-  --sidebar-foreground: #c3c9de;
-  --sidebar-border: #2b3149;
+  --accent-brand: #ededef;
+  --accent-brand-foreground: #17181b;
+  --success: #ededef;
+  --success-foreground: #17181b;
 
-  --chart-collected: #7485ee;
-  --chart-pending: #c98a1b;
-  --chart-profit: #25a0a8;
+  --secondary: #34363c;
+  --secondary-foreground: #ededef;
+  --muted: #2e3035;
+  --muted-foreground: #b3b6be;
+  --accent: #383a41;
+  --accent-foreground: #ffffff;
 
-  --memo-copy: #59303a;
+  --destructive: #ffa27d;
+  --destructive-foreground: #2a0f04;
+  --warning: #ffa27d;
+  --warning-foreground: #2a0f04;
 
-  --shadow-lg: 0 12px 32px -12px rgb(0 0 0 / 0.6);
+  --border: #3a3d44;
+  --input: #6d717b;
+  --ring: #ffffff;
+  --sidebar: #1a1b1e;
+  --sidebar-foreground: #d2d4d9;
+  --sidebar-border: #33363c;
+
+  --chart-collected: #ededef;
+  --chart-pending: #ff7a45;
+  --chart-profit: #888d98;
+
+  --memo-copy: #4a4d55;
+
+  --shadow-lg: 0 14px 28px -14px rgb(0 0 0 / 0.8);
 }
 
 @layer base {
@@ -195,21 +223,76 @@
   background-color: var(--color-primary);
 }
 
-/* Headline money. Anek Latin's wider cut gives totals weight without shouting. */
 @utility figure {
-  font-family: var(--font-display);
-  font-stretch: 112%;
-  font-weight: 650;
-  letter-spacing: -0.01em;
-  line-height: 1.1;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 1.05;
 }
 
-/* The double red margin rule of a bahi-khata, between money in and money owed. */
+/* Money still owed: an outline, waiting to be filled. */
+@utility hollow {
+  color: var(--color-paper);
+  -webkit-text-stroke: 0.05em var(--color-paper-ink);
+  paint-order: stroke fill;
+}
+
+/* Money received: the same outline, filled in. */
+@utility solid {
+  color: var(--color-paper-ink);
+  -webkit-text-stroke: 0.05em var(--color-paper-ink);
+  paint-order: stroke fill;
+}
+
 @utility ledger-rule {
-  border-top: 3px double var(--color-destructive);
+  border-top: 2px dashed var(--color-foreground);
   @media (width >= 64rem) {
     border-top: 0;
-    border-left: 3px double var(--color-destructive);
+    border-left: 2px dashed var(--color-foreground);
+  }
+}
+
+/* The torn lower edge of a receipt. */
+@utility torn-edge {
+  height: 9px;
+  background: linear-gradient(135deg, var(--color-paper) 50%, transparent 50%) 0 0 / 18px 9px,
+    linear-gradient(225deg, var(--color-paper) 50%, transparent 50%) 0 0 / 18px 9px;
+}
+
+/* A key with travel: the face sits above its edge and sinks when pressed. */
+@utility machine-key {
+  position: relative;
+  border-radius: 1.1rem;
+  background: var(--key-side);
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+
+  & > span {
+    display: flex;
+    height: 100%;
+    align-items: center;
+    justify-content: center;
+    gap: 0.6rem;
+    border-radius: inherit;
+    background: var(--key-face);
+    color: var(--key-ink);
+    transform: translateY(-6px);
+    transition: transform 80ms ease-out;
+  }
+  &:active:not(:disabled) > span {
+    transform: translateY(-1px);
+  }
+  &:disabled > span {
+    opacity: 0.55;
+  }
+}
+
+@keyframes hearing {
+  0%,
+  100% {
+    transform: scaleY(0.2);
+  }
+  50% {
+    transform: scaleY(1);
   }
 }
 

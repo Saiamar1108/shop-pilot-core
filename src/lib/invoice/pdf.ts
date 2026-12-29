@@ -2,32 +2,16 @@ import type { BusinessProfile, Invoice } from "@/lib/api";
 import { formatCurrency } from "@/lib/currency";
 import {
   STORE_POLICIES,
-  buildQrImageUrl,
-  buildUpiPaymentUrl,
   getInvoiceOutstanding,
-  resolveUpiId,
+  paymentLinkFor,
 } from "@/lib/invoice/messages";
+import { qrModules } from "@/lib/invoice/qr";
 
 export type InvoicePdfOptions = {
   invoice: Invoice;
   business: BusinessProfile;
   customerName?: string;
 };
-
-async function loadImageDataUrl(url: string): Promise<string | null> {
-  if (!url) return null;
-  try {
-    const response = await fetch(url);
-    const blob = await response.blob();
-    return await new Promise((resolve) => {
-      const reader = new FileReader();
-      reader.onloadend = () => resolve(typeof reader.result === "string" ? reader.result : null);
-      reader.readAsDataURL(blob);
-    });
-  } catch {
-    return null;
-  }
-}
 
 function formatPdfDate(value?: string) {
   if (!value) return "—";
@@ -161,7 +145,7 @@ export async function generateInvoicePDF({ invoice, business, customerName }: In
     summary.push(["Invoice Discount", `-${formatCurrency(invoiceDiscountAmount)}`]);
   }
 
-  if (invoice.taxMode !== "none" && invoice.taxEnabled) {
+  if (invoice.tax > 0 && invoice.taxMode !== "none" && invoice.taxEnabled) {
     if (invoice.taxMode === "cgst-sgst") {
       summary.push(
         [`CGST (${((invoice.taxRate / 2) * 100).toFixed(1)}%)`, formatCurrency(invoice.cgst)],
@@ -187,25 +171,26 @@ export async function generateInvoicePDF({ invoice, business, customerName }: In
     cursorY += 16;
   }
 
-  const paymentUrl = buildUpiPaymentUrl({
-    upiId: resolveUpiId(business),
-    payeeName: business.storeName,
-    amount: invoice.amount,
-    note: invoice.id,
-  });
+  const paymentUrl = paymentLinkFor(invoice, business);
 
-  if (paymentUrl) {
-    const qrUrl = buildQrImageUrl(paymentUrl, 140);
-    const qrData = await loadImageDataUrl(qrUrl);
-    if (qrData && cursorY < pageHeight - 160) {
-      pdf.setFont("helvetica", "bold");
-      pdf.text("Scan to Pay", margin, cursorY);
-      pdf.addImage(qrData, "PNG", margin, cursorY + 8, 100, 100);
-      pdf.setFont("helvetica", "normal");
-      pdf.setFontSize(8);
-      pdf.text(paymentUrl, margin, cursorY + 118, { maxWidth: 220 });
-      pdf.setFontSize(10);
+  if (paymentUrl && cursorY < pageHeight - 160) {
+    const { size, dark } = qrModules(paymentUrl);
+    const module = 100 / size;
+    pdf.setFont("helvetica", "bold");
+    pdf.text("Scan to pay", margin, cursorY);
+    pdf.setFillColor(0, 0, 0);
+    for (let y = 0; y < size; y += 1) {
+      for (let x = 0; x < size; x += 1) {
+        // a hair wider than one module, so no white seams show between them
+        if (dark(x, y)) {
+          pdf.rect(margin + x * module, cursorY + 8 + y * module, module + 0.1, module + 0.1, "F");
+        }
+      }
     }
+    pdf.setFont("helvetica", "normal");
+    pdf.setFontSize(8);
+    pdf.text(`UPI ID: ${business.upiId}`, margin, cursorY + 120);
+    pdf.setFontSize(10);
   }
 
   cursorY = Math.max(cursorY + 20, pageHeight - 140);

@@ -1,5 +1,6 @@
 import { createRouter } from "@tanstack/react-router";
 import { routeTree } from "./routeTree.gen";
+import { OpeningScreen } from "./components/OpeningScreen";
 import { queryClient } from "./lib/apiCache";
 
 export const getRouter = () => {
@@ -8,6 +9,7 @@ export const getRouter = () => {
     context: { queryClient },
     scrollRestoration: true,
     defaultPreloadStaleTime: 0,
+    defaultPendingComponent: OpeningScreen,
   });
 
   return router;

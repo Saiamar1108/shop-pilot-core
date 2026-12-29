@@ -1,63 +1,58 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { AnimatePresence, MotionConfig, motion, useReducedMotion } from "framer-motion";
+import { Mic, Square } from "lucide-react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
+import { PaymentQr } from "@/components/billing/PaymentQr";
 import { DashboardLayout } from "@/components/DashboardLayout";
-import { CustomerSearchCombobox } from "@/components/billing/CustomerSearchCombobox";
-import { PaymentStatusBadge } from "@/components/billing/PaymentStatusBadge";
-import { ProductSearchCombobox } from "@/components/billing/ProductSearchCombobox";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import SendSmsModal from "@/components/ui/send-sms-modal";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { QuantityControl } from "@/components/dashboard/QuantityControl";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Textarea } from "@/components/ui/textarea";
+import { MachineKey } from "@/components/printer/MachineKey";
+import { NewCustomerDialog } from "@/components/printer/NewCustomerDialog";
+import { PickDialog } from "@/components/printer/PickDialog";
+import { printDelay, Receipt } from "@/components/printer/Receipt";
+import { useAuth } from "@/contexts/AuthContext";
+import { useSpeech } from "@/hooks/use-speech";
 import {
-  Plus,
-  Trash2,
-  Download,
-  Send,
-  UserPlus,
-  Mic,
-  RotateCcw,
-  Loader2,
-  UserRound,
-  Barcode,
-  Check,
-} from "lucide-react";
-import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
-import { InvoiceActions } from "@/components/billing/InvoiceActions";
-import {
-  downloadInvoicePDF,
-  generateInvoiceWhatsAppMessage,
-  openWhatsApp,
-} from "@/lib/invoice";
-import {
-  createCustomer,
   createInvoice,
   getCustomers,
   getInvoices,
   getProducts,
   getSettings,
   updateInvoicePayment,
-  getProductByBarcode,
   type BusinessProfile,
   type Customer,
-  type CustomerPayload,
   type Invoice,
   type Product,
 } from "@/lib/api";
+import { requireAuth } from "@/lib/auth-guard";
+import {
+  addOrder,
+  addProduct,
+  billTotal,
+  usualItems,
+  type BillLine,
+  type Question,
+} from "@/lib/bill";
+import { clearDraft, loadDraft, saveDraft } from "@/lib/bill-storage";
 import { formatCurrency } from "@/lib/currency";
+import { errorText, noReply, stockShortage } from "@/lib/error-text";
+import { thud } from "@/lib/feel";
 import { formatDate } from "@/lib/format-date";
 import {
-  formatVoiceParseSummary,
-  isUnpaidInvoiceStatus,
-  parseVoiceInvoice,
-  type ParsedVoiceInvoice,
-} from "@/lib/voice-invoice";
+  downloadInvoicePDF,
+  generateInvoiceWhatsAppMessage,
+  openWhatsApp,
+  paymentLinkFor,
+} from "@/lib/invoice";
 import { emitDataRefresh } from "@/lib/live-refresh";
-import { requireAuth } from "@/lib/auth-guard";
+import { cn } from "@/lib/utils";
+import { parseVoiceInvoice } from "@/lib/voice-invoice";
 
 export const Route = createFileRoute("/billing")({
   ssr: false, // the session lives in the browser, so the server cannot check it
@@ -69,1256 +64,828 @@ export const Route = createFileRoute("/billing")({
   component: BillingPage,
 });
 
-type Line = { id: number; productId: string; product: string; qty: number; price: number };
+type Step = "open" | "saving" | "unpaid" | "paying" | "paid";
+type Flight = { id: string; text: string; from: DOMRect; to: DOMRect; order: number };
+type Picking = { kind: "customer" } | { kind: "product"; qty: number; said: string };
 
-const emptyLine = (): Line => ({ id: Date.now(), productId: "", product: "", qty: 1, price: 0 });
-const moneyAmount = (value: number) => (Number.isFinite(value) ? Number(value.toFixed(2)) : 0);
+const newId = (): string =>
+  crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
 function BillingPage() {
-  const [customer, setCustomer] = useState("");
-  const [customers, setCustomers] = useState<Customer[]>([]);
-  const [products, setProducts] = useState<Product[]>([]);
-  const [lines, setLines] = useState<Line[]>([emptyLine()]);
-  const [submitting, setSubmitting] = useState(false);
-  const [showSuccess, setShowSuccess] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [invoiceCreated, setInvoiceCreated] = useState(false);
-  const [customersLoading, setCustomersLoading] = useState(true);
-  const [productsLoading, setProductsLoading] = useState(true);
-  const [completedInvoice, setCompletedInvoice] = useState<Invoice | null>(null);
-  const [showNextCustomer, setShowNextCustomer] = useState(false);
-  const [customerInvoices, setCustomerInvoices] = useState<Invoice[]>([]);
-  const [taxRate, setTaxRate] = useState(0.08);
-  const [business, setBusiness] = useState<BusinessProfile | null>(null);
-  const [paymentMethod, setPaymentMethod] = useState("Cash");
-  const [customerDialogOpen, setCustomerDialogOpen] = useState(false);
-  const [smsOpen, setSmsOpen] = useState(false);
-  const [smsTarget, setSmsTarget] = useState<{ name?: string; phone?: string; invoice?: Invoice; business?: BusinessProfile } | null>(null);
-  const [customerForm, setCustomerForm] = useState<CustomerPayload>({
-    name: "",
-    phone: "",
-    email: "",
-    address: "",
-    gstNumber: "",
-    notes: "",
-  });
-  const [customerFormError, setCustomerFormError] = useState<string | null>(null);
-  const [savingCustomer, setSavingCustomer] = useState(false);
-  const [listening, setListening] = useState(false);
-  const [voiceSupported, setVoiceSupported] = useState(false);
-  const [voiceStatus, setVoiceStatus] = useState<string | null>(null);
-  const [voiceParseResult, setVoiceParseResult] = useState<ParsedVoiceInvoice | null>(null);
-  const [barcodeInput, setBarcodeInput] = useState("");
-  const [scanningBarcode, setScanningBarcode] = useState(false);
-  const [allInvoices, setAllInvoices] = useState<Invoice[]>([]);
-  const [allInvoicesLoading, setAllInvoicesLoading] = useState(true);
-  const recognitionRef = useRef<{ start: () => void; stop: () => void } | null>(null);
-  const customersRef = useRef(customers);
-  const productsRef = useRef(products);
-  const voiceHandlersRef = useRef({
-    applyVoice: (_transcript: string) => {},
-    downloadPdf: () => {},
-    sendInvoice: () => {},
-    generateInvoice: () => {},
-    markPaid: () => {},
-    nextCustomer: () => {},
-    clearInvoice: () => {},
-  });
-
-  useEffect(() => {
-    customersRef.current = customers;
-  }, [customers]);
-
-  useEffect(() => {
-    productsRef.current = products;
-  }, [products]);
-
-  useEffect(() => {
-    let active = true;
-    const load = async () => {
-      try {
-        setCustomersLoading(true);
-        setProductsLoading(true);
-        const [customerData, productData, settings] = await Promise.all([
-          getCustomers(),
-          getProducts(),
-          getSettings(),
-        ]);
-        if (!active) return;
-        setCustomers(customerData);
-        setProducts(productData);
-        setTaxRate(Number.isFinite(Number(settings.taxRate)) ? Number(settings.taxRate) : 0);
-        setBusiness(settings.business);
-      } catch (err) {
-        if (!active) return;
-        setError(err instanceof Error ? err.message : "Unable to load billing data");
-      } finally {
-        if (active) {
-          setCustomersLoading(false);
-          setProductsLoading(false);
-        }
-      }
-    };
-    void load();
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  useEffect(() => {
-    type SpeechRecognitionCtor = new () => {
-      lang: string;
-      interimResults: boolean;
-      maxAlternatives: number;
-      onstart: (() => void) | null;
-      onresult: ((event: { results: ArrayLike<{ 0: { transcript: string } }> }) => void) | null;
-      onerror: (() => void) | null;
-      onend: (() => void) | null;
-      start: () => void;
-      stop: () => void;
-    };
-    const win = window as Window & {
-      SpeechRecognition?: SpeechRecognitionCtor;
-      webkitSpeechRecognition?: SpeechRecognitionCtor;
-    };
-    const SpeechRecognitionCtor = win.SpeechRecognition ?? win.webkitSpeechRecognition;
-    if (!SpeechRecognitionCtor) return;
-
-    const recognition = new SpeechRecognitionCtor();
-    recognition.lang = "en-IN";
-    recognition.interimResults = false;
-    recognition.maxAlternatives = 1;
-    recognition.onstart = () => {
-      setListening(true);
-      setVoiceStatus("Listening…");
-    };
-    recognition.onresult = (event) => {
-      const transcript = event.results[0]?.[0]?.transcript?.trim() ?? "";
-      voiceHandlersRef.current.applyVoice(transcript);
-      setListening(false);
-    };
-    recognition.onerror = () => {
-      setListening(false);
-      setVoiceStatus("Voice recognition failed. Enter details manually.");
-    };
-    recognition.onend = () => setListening(false);
-    recognitionRef.current = recognition;
-    setVoiceSupported(true);
-    return () => recognition.stop();
-  }, []);
-
-  useEffect(() => {
-    if (!customer) {
-      setCustomerInvoices([]);
-      return;
-    }
-    let active = true;
-    getInvoices({ customer })
-      .then((data) => {
-        if (active) setCustomerInvoices(data);
-      })
-      .catch(() => {
-        if (active) setCustomerInvoices([]);
-      });
-    return () => {
-      active = false;
-    };
-  }, [customer, completedInvoice?.id]);
-
-  useEffect(() => {
-    let active = true;
-    const load = async () => {
-      try {
-        setAllInvoicesLoading(true);
-        const invoices = await getInvoices({});
-        if (active) setAllInvoices(invoices);
-      } catch (err) {
-        if (active) setAllInvoices([]);
-      } finally {
-        if (active) setAllInvoicesLoading(false);
-      }
-    };
-    void load();
-    return () => {
-      active = false;
-    };
-  }, [completedInvoice?.id]);
-
-  const effectiveTaxRate = Number.isFinite(taxRate) ? taxRate : 0;
-  const taxPercentLabel = `${Math.round(effectiveTaxRate * 100)}%`;
-  const subtotal = useMemo(
-    () => moneyAmount(lines.reduce((sum, line) => sum + line.qty * line.price, 0)),
-    [lines],
-  );
-  const tax = useMemo(() => moneyAmount(subtotal * effectiveTaxRate), [subtotal, effectiveTaxRate]);
-  const total = useMemo(() => moneyAmount(subtotal + tax), [subtotal, tax]);
-
-  const selectedCustomer = useMemo(
-    () => customers.find((item) => item.id === customer),
-    [customers, customer],
-  );
-  const normalizedPhone = selectedCustomer?.phone?.replace(/\D/g, "") ?? "";
-  const hasPhone = normalizedPhone.length >= 10;
-
-  const storeName = business?.storeName ?? "ShopPilot AI";
-  const storeAddress = business?.address ?? "";
-  const storeGst = business?.gstNumber ?? "";
-
-  const customerStats = useMemo(() => {
-    if (!selectedCustomer) return null;
-    const purchases = selectedCustomer.totalPurchases || customerInvoices.length;
-    const billed = selectedCustomer.totalBilled;
-    const spent = selectedCustomer.totalSpent;
-    const pending = selectedCustomer.pendingAmount;
-    const avg = purchases > 0 ? spent / purchases : 0;
-    return { purchases, billed, spent, pending, avg };
-  }, [selectedCustomer, customerInvoices.length]);
-
-  const recentCustomerInvoices = useMemo(
-    () => customerInvoices.slice(0, 5),
-    [customerInvoices],
-  );
-  const stockIssues = useMemo(
-    () =>
-      lines
-        .filter((line) => line.productId)
-        .map((line) => {
-          const product = products.find((item) => item.id === line.productId);
-          if (!product) return null;
-          const available = Math.max(0, product.stock);
-          return line.qty > available
-            ? { lineId: line.id, productName: product.name, requested: line.qty, available }
-            : null;
-        })
-        .filter((issue): issue is { lineId: number; productName: string; requested: number; available: number } => Boolean(issue)),
-    [lines, products],
-  );
-  const hasInvalidStock = stockIssues.length > 0;
-  const payloadLines = useMemo(
-    () =>
-      lines
-        .filter((line) => line.productId)
-        .map((line) => ({
-          product: line.productId,
-          quantity: line.qty,
-          unitPrice: moneyAmount(line.price),
-        })),
-    [lines],
-  );
-
-  // The memo shows the finished invoice until the next one is started.
-  const finished = payloadLines.length === 0 ? completedInvoice : null;
-  const paidAmount = finished?.paidAmount ?? 0;
-  const remainingAmount = finished ? Math.max(0, finished.total - paidAmount) : total;
-  const memoLines = finished
-    ? finished.lineItems.map((item, index) => ({
-        key: `${item.productId}-${index}`,
-        name: item.productName,
-        qty: item.quantity,
-        price: item.unitPrice,
-      }))
-    : lines
-        .filter((line) => line.product)
-        .map((line) => ({
-          key: String(line.id),
-          name: line.product,
-          qty: line.qty,
-          price: line.price,
-        }));
-  const missing =
-    !customer && payloadLines.length === 0
-      ? "Choose a customer and add a product to continue."
-      : !customer
-        ? "Choose a customer to continue."
-        : payloadLines.length === 0
-          ? "Add a product to continue."
-          : null;
-
-  const refreshCatalog = async () => {
-    setCustomersLoading(true);
-    setProductsLoading(true);
-    setAllInvoicesLoading(true);
-    try {
-      const [customerData, productData, invoices] = await Promise.all([getCustomers(), getProducts(), getInvoices({})]);
-      setCustomers(customerData);
-      setProducts(productData);
-      setAllInvoices(invoices);
-    } finally {
-      setCustomersLoading(false);
-      setProductsLoading(false);
-      setAllInvoicesLoading(false);
-    }
-  };
-
-  const resetForNextCustomer = () => {
-    setCustomer("");
-    setLines([emptyLine()]);
-    setInvoiceCreated(false);
-    setCompletedInvoice(null);
-    setShowNextCustomer(false);
-    setMessage(null);
-    setError(null);
-    setVoiceParseResult(null);
-    setCustomerInvoices([]);
-  };
-
-  const clearInvoice = () => {
-    setLines([emptyLine()]);
-    setInvoiceCreated(false);
-    setCompletedInvoice(null);
-    setShowNextCustomer(false);
-    setMessage(null);
-    setError(null);
-    setVoiceParseResult(null);
-  };
-
-  const finalizeInvoice = (created: Invoice) => {
-    setCompletedInvoice(created);
-    setInvoiceCreated(true);
-    setShowNextCustomer(true);
-    // Auto reset cart after invoice creation to prevent duplicate detection
-    setLines([emptyLine()]);
-  };
-
-  const addLine = () => {
-    setLines((current) => [...current, emptyLine()]);
-    setInvoiceCreated(false);
-  };
-
-  const updateLine = (id: number, patch: Partial<Line>) => {
-    setLines((current) => current.map((line) => (line.id === id ? { ...line, ...patch } : line)));
-    setInvoiceCreated(false);
-  };
-
-  const removeLine = (id: number) => {
-    setLines((current) => (current.length === 1 ? [emptyLine()] : current.filter((line) => line.id !== id)));
-    setInvoiceCreated(false);
-  };
-
-  const selectProduct = (lineId: number, product: Product) => {
-    updateLine(lineId, {
-      productId: product.id,
-      product: product.name,
-      qty: Math.min(product.stock || 1, 1),
-      price: product.price,
-    });
-  };
-
-  const toggleVoice = () => {
-    if (!voiceSupported || !recognitionRef.current) {
-      toast.error("Voice input is not supported in this browser.");
-      return;
-    }
-    if (listening) {
-      recognitionRef.current.stop();
-      return;
-    }
-    setVoiceStatus(null);
-    recognitionRef.current.start();
-  };
-
-  const openCreateCustomer = (prefillName = "") => {
-    setCustomerForm((current) => ({ ...current, name: prefillName || current.name }));
-    setCustomerDialogOpen(true);
-  };
-
-  const openSendSms = () => {
-    if (!customer) {
-      // no customer selected in billing
-      toast.error("Please select a customer.");
-      return;
-    }
-    const sel = customers.find((c) => c.id === customer);
-    if (!sel) {
-      toast.error("Please select a customer.");
-      return;
-    }
-    if (!sel.phone) {
-      toast.error("Customer phone number is missing.");
-      return;
-    }
-    setSmsTarget({ name: sel.name, phone: sel.phone, invoice: completedInvoice ?? undefined, business: business ?? undefined });
-    setSmsOpen(true);
-  };
-
-  const saveInlineCustomer = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const phone = customerForm.phone.trim();
-    if (!/^[6-9]\d{9}$/.test(phone)) {
-      setCustomerFormError("Enter a valid 10-digit Indian mobile number.");
-      return;
-    }
-    try {
-      setSavingCustomer(true);
-      setCustomerFormError(null);
-      const saved = await createCustomer({
-        name: customerForm.name.trim(),
-        phone,
-        email: customerForm.email.trim(),
-        address: customerForm.address.trim(),
-        gstNumber: customerForm.gstNumber?.trim() ?? "",
-        notes: customerForm.notes?.trim() ?? "",
-      });
-      setCustomers((current) => [saved, ...current]);
-      setCustomer(saved.id);
-      setCustomerDialogOpen(false);
-      setCustomerForm({ name: "", phone: "", email: "", address: "", gstNumber: "", notes: "" });
-      toast.success("Customer added.");
-    } catch (err) {
-      setCustomerFormError(err instanceof Error ? err.message : "Unable to create customer");
-    } finally {
-      setSavingCustomer(false);
-    }
-  };
-
-  const repeatOrder = (invoice: Invoice) => {
-    if (!invoice.lineItems.length) {
-      toast.error("This invoice has no line items to repeat.");
-      return;
-    }
-    setLines(
-      invoice.lineItems.map((item) => {
-        const product = products.find((p) => p.id === item.productId || p.name === item.productName);
-        return {
-          id: Date.now() + Math.random(),
-          productId: product?.id ?? item.productId,
-          product: item.productName,
-          qty: item.quantity,
-          price: product?.price ?? item.unitPrice,
-        };
-      }),
-    );
-    setInvoiceCreated(false);
-    setCompletedInvoice(null);
-    setShowNextCustomer(false);
-    toast.success("Previous order loaded into cart.");
-  };
-
+  const { shop } = useAuth();
+  const still = useReducedMotion();
   const { repeatInvoice } = Route.useSearch();
   const navigate = Route.useNavigate();
 
+  const [products, setProducts] = useState<Product[]>([]);
+  const [customers, setCustomers] = useState<Customer[]>([]);
+  const [invoices, setInvoices] = useState<Invoice[]>([]);
+  const [business, setBusiness] = useState<BusinessProfile | null>(null);
+  const [catalog, setCatalog] = useState<"loading" | "ready" | "failed">("loading");
+
+  const [requestId, setRequestId] = useState(newId);
+  const [customerId, setCustomerId] = useState<string | null>(null);
+  const [lines, setLines] = useState<BillLine[]>([]);
+  const [questions, setQuestions] = useState<Question[]>([]);
+  const [step, setStep] = useState<Step>("open");
+  const [invoice, setInvoice] = useState<Invoice | null>(null);
+  const [method, setMethod] = useState<"UPI" | "Cash">("UPI");
+
+  const [typed, setTyped] = useState("");
+  const [notice, setNotice] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [picking, setPicking] = useState<Picking | null>(null);
+  const [newCustomer, setNewCustomer] = useState<string | null>(null);
+  const [fresh, setFresh] = useState<string[]>([]);
+  const [flights, setFlights] = useState<Flight[]>([]);
+
+  const slip = useRef<HTMLInputElement>(null);
+  const paperArea = useRef<HTMLDivElement>(null);
+  const busy = useRef(false); // blocks a second tap before React has re-rendered
+
+  const customer = customers.find((item) => item.id === customerId) ?? null;
+  const total = billTotal(lines);
+  const usual = useMemo(
+    () => (customerId ? usualItems(customerId, invoices, products) : []),
+    [customerId, invoices, products],
+  );
+  const recentCustomers = useMemo(() => {
+    const seen = new Map<string, string>();
+    for (const item of [...invoices].sort((a, b) => b.createdAt.localeCompare(a.createdAt))) {
+      if (!seen.has(item.customerId)) seen.set(item.customerId, item.customer);
+      if (seen.size === 3) break;
+    }
+    return [...seen].map(([id, name]) => ({ id, name }));
+  }, [invoices]);
+
+  const loadCatalog = useCallback(async () => {
+    try {
+      const [productData, customerData, invoiceData, settings] = await Promise.all([
+        getProducts(),
+        getCustomers(),
+        getInvoices(),
+        getSettings(),
+      ]);
+      setProducts(productData);
+      setCustomers(customerData);
+      setInvoices(invoiceData);
+      setBusiness(settings.business);
+      setCatalog("ready");
+    } catch {
+      setCatalog((current) => (current === "ready" ? "ready" : "failed"));
+    }
+  }, []);
+
+  useEffect(() => void loadCatalog(), [loadCatalog]);
+
+  // A bill survives a reload or a dead battery, with the id that keeps a retry safe.
+  const restored = useRef(false);
   useEffect(() => {
-    if (!repeatInvoice || productsLoading || allInvoicesLoading) return;
-    const previous = allInvoices.find((invoice) => invoice.id === repeatInvoice);
+    if (!shop || restored.current) return;
+    restored.current = true;
+    const draft = loadDraft(shop.id);
+    if (!draft) return;
+    setRequestId(draft.requestId);
+    setCustomerId(draft.customerId);
+    setLines(draft.lines);
+    setNotice("Your unfinished bill is back.");
+  }, [shop]);
+  useEffect(() => {
+    if (!shop || !restored.current) return;
+    if (step === "open" && lines.length > 0) saveDraft(shop.id, { requestId, customerId, lines });
+    else if (step !== "saving") clearDraft();
+  }, [shop, step, requestId, customerId, lines]);
+
+  const startNext = () => {
+    setRequestId(newId());
+    paperArea.current?.scrollTo({ top: 0 });
+    setCustomerId(null);
+    setLines([]);
+    setQuestions([]);
+    setInvoice(null);
+    setStep("open");
+    setFresh([]);
+    setMethod("UPI");
+    setProblem(null);
+    setNotice(null);
+  };
+
+  /** Adds an order to the bill, starting the next bill first if this one is finished. */
+  const take = (text: string) => {
+    const said = text.trim();
+    if (!said || step === "saving" || step === "paying") return;
+    setTyped("");
+    setProblem(null);
+    setNotice(null);
+
+    if (catalog !== "ready") {
+      setTyped(said);
+      setProblem("Your products are still loading. Try again in a moment.");
+      return;
+    }
+
+    const scanned = products.find((product) => product.barcode && product.barcode === said);
+    const order = scanned ? null : parseVoiceInvoice(said, customers, products);
+
+    if (order?.action) {
+      if (order.action === "next_customer" || order.action === "clear") startNext();
+      else if (order.action === "generate_invoice" && step === "open") void tear();
+      else if (order.action === "mark_paid" && step === "unpaid") void markPaid();
+      else if (order.action === "send" && invoice) sendOnWhatsApp();
+      else if (order.action === "download" && invoice) void savePdf();
+      else setNotice("There is no finished bill to do that with yet.");
+      return;
+    }
+
+    const continuing = step === "open";
+    if (!continuing) startNext();
+    const before = continuing ? lines : [];
+
+    if (scanned) {
+      const result = addProduct(before, scanned.id, 1, products);
+      print(before, result.lines);
+      if (result.question) setQuestions((current) => [...current, result.question!]);
+      return;
+    }
+
+    const result = addOrder(before, order!, products);
+    if (order!.customerId) setCustomerId(order!.customerId);
+    print(before, result.lines);
+    setQuestions((current) => [...(continuing ? current : []), ...result.questions]);
+  };
+
+  /** Puts new lines on the paper and sends each name flying to its place. */
+  const print = (before: BillLine[], after: BillLine[]) => {
+    setLines(after);
+    setFresh(
+      after
+        .filter((line) => before.find((old) => old.productId === line.productId)?.qty !== line.qty)
+        .map((line) => line.productId),
+    );
+  };
+
+  useLayoutEffect(() => {
+    const area = paperArea.current;
+    if (!area || fresh.length === 0) return;
+    area.scrollTop = area.scrollHeight;
+    const from = slip.current?.getBoundingClientRect();
+    if (still || !from) return;
+    setFlights(
+      fresh.flatMap((productId, order) => {
+        const to = area.querySelector(`[data-line="${productId}"]`)?.getBoundingClientRect();
+        const name = lines.find((line) => line.productId === productId)?.name;
+        return to && name
+          ? [{ id: `${requestId}-${productId}-${Date.now()}`, text: name, from, to, order }]
+          : [];
+      }),
+    );
+    // only when a new set of lines starts printing
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fresh]);
+
+  // A question takes space from the paper. Keep the total in sight.
+  const asking = questions.length > 0;
+  useLayoutEffect(() => {
+    const area = paperArea.current;
+    if (area && asking) area.scrollTop = area.scrollHeight;
+  }, [asking]);
+
+  // Once the bill is torn, bring the amount and the QR code into view.
+  useEffect(() => {
+    if (step !== "unpaid") return;
+    const timer = setTimeout(
+      () => {
+        const amount = paperArea.current?.querySelector("[data-amount]");
+        amount?.scrollIntoView({ block: "start", behavior: still ? "auto" : "smooth" });
+      },
+      still ? 0 : 480,
+    );
+    return () => clearTimeout(timer);
+  }, [step, still]);
+
+  const speech = useSpeech(take);
+
+  const tear = async () => {
+    if (busy.current) return;
+    if (lines.length === 0) {
+      setNotice("Say or type what is being bought first.");
+      slip.current?.focus();
+      return;
+    }
+    if (!customerId) {
+      setPicking({ kind: "customer" });
+      return;
+    }
+
+    busy.current = true;
+    setStep("saving");
+    setProblem(null);
+    setNotice(null);
+    try {
+      const saved = await createInvoice({
+        requestId,
+        customer: customerId,
+        lineItems: lines.map((line) => ({
+          product: line.productId,
+          quantity: line.qty,
+          unitPrice: line.price,
+        })),
+        taxRate: 0,
+      });
+      setInvoice(saved);
+      setQuestions([]);
+      setStep(saved.status === "paid" ? "paid" : "unpaid");
+      emitDataRefresh();
+      void loadCatalog();
+    } catch (error) {
+      setStep("open");
+      const shortage = stockShortage(error);
+      if (shortage) setQuestions((current) => [{ kind: "short", ...shortage }, ...current]);
+      else
+        setProblem(
+          noReply(error)
+            ? "No reply from the server, so this bill may not be saved. Tap Tear bill again. It will not be billed twice."
+            : errorText(error, "This bill was not saved. Tap Tear bill to try again."),
+        );
+      void loadCatalog();
+    } finally {
+      busy.current = false;
+    }
+  };
+
+  const markPaid = async () => {
+    if (!invoice || busy.current) return;
+    busy.current = true;
+    setStep("paying");
+    setProblem(null);
+    try {
+      setInvoice(
+        await updateInvoicePayment(invoice._id ?? invoice.id, {
+          status: "paid",
+          paymentMethod: method,
+        }),
+      );
+      setStep("paid");
+      setTimeout(thud, still ? 0 : 320);
+      emitDataRefresh();
+      void loadCatalog();
+    } catch (error) {
+      setStep("unpaid");
+      setProblem(errorText(error, "Not marked as paid yet. Check the connection and tap again."));
+    } finally {
+      busy.current = false;
+    }
+  };
+
+  const sendOnWhatsApp = () => {
+    if (!invoice || !business) return;
+    try {
+      openWhatsApp(
+        customer?.phone ?? "",
+        generateInvoiceWhatsAppMessage({ invoice, business, customer }),
+      );
+    } catch {
+      setProblem(`${invoice.customer} has no mobile number saved. Add it on the Customers page.`);
+    }
+  };
+
+  const savePdf = async () => {
+    if (!invoice || !business) return;
+    try {
+      await downloadInvoicePDF({ invoice, business, customerName: invoice.customer });
+    } catch {
+      setProblem("The PDF could not be made. Try again.");
+    }
+  };
+
+  useEffect(() => {
+    if (!repeatInvoice || catalog !== "ready") return;
+    const previous = invoices.find((item) => item.id === repeatInvoice);
     if (previous) {
-      setCustomer(previous.customerId);
-      repeatOrder(previous);
+      startNext();
+      setCustomerId(previous.customerId);
+      let next: BillLine[] = [];
+      const problems: Question[] = [];
+      for (const item of previous.lineItems) {
+        const result = addProduct(next, item.productId, item.quantity, products);
+        next = result.lines;
+        if (result.question) problems.push(result.question);
+      }
+      print([], next);
+      setQuestions(problems);
     } else {
-      toast.error(`Invoice ${repeatInvoice} was not found.`);
+      setProblem(`Invoice ${repeatInvoice} was not found.`);
     }
     void navigate({ search: {}, replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [repeatInvoice, productsLoading, allInvoicesLoading]);
+  }, [repeatInvoice, catalog]);
 
-  const handleBarcodeSearch = async () => {
-    if (!barcodeInput.trim()) return;
-    
-    try {
-      setScanningBarcode(true);
-      const response = await getProductByBarcode(barcodeInput.trim());
-      
-      if (response.found && response.data) {
-        const product = response.data;
-        // Check if product already in cart
-        const existingLine = lines.find(line => line.productId === product.id);
-        
-        if (existingLine) {
-          // Update quantity
-          updateLine(existingLine.id, { qty: existingLine.qty + 1 });
-          toast.success(`Added another ${product.name} to cart`);
-        } else {
-          // Add new line
-          const newLine = emptyLine();
-          newLine.productId = product.id;
-          newLine.product = product.name;
-          newLine.qty = 1;
-          newLine.price = product.price;
-          setLines([...lines, newLine]);
-          toast.success(`Added ${product.name} to cart`);
-        }
-        
-        setBarcodeInput("");
-      } else {
-        toast.error("Product not found with this barcode. Add it manually.");
-      }
-    } catch (err) {
-      toast.error("Failed to search for product by barcode");
-    } finally {
-      setScanningBarcode(false);
-    }
+  const answer = (change?: { productId: string; qty: number }) => {
+    setQuestions((current) => current.slice(1));
+    if (!change) return;
+    const result = addProduct(lines, change.productId, change.qty, products);
+    print(lines, result.lines);
+    if (result.question) setQuestions((current) => [result.question!, ...current]);
   };
 
-  const handleBarcodeKeyPress = (e: React.KeyboardEvent) => {
-    if (e.key === "Enter") {
-      e.preventDefault();
-      handleBarcodeSearch();
-    }
-  };
-
-  const getBusinessProfile = () =>
-    business ?? {
-      storeName: "ShopPilot AI",
-      ownerName: "",
-      gstNumber: "",
-      phone: "",
-      email: "",
-      address: "",
-      category: "",
-      logoDataUrl: "",
-      upiId: "",
-    };
-
-  const downloadInvoicePdfFor = async (invoice: Invoice) => {
-    await downloadInvoicePDF({
-      invoice,
-      business: getBusinessProfile(),
-      customerName: invoice.customer,
-    });
-  };
-
-  const handleGenerateInvoice = async () => {
-    if (!customer || payloadLines.length === 0) {
-      setError("Select a customer and at least one product before creating an invoice.");
-      return;
-    }
-    if (hasInvalidStock) {
-      toast.error("Invoice has quantity above stock. Please adjust quantities.");
-      return;
-    }
-    try {
-      setSubmitting(true);
-      setError(null);
-      setMessage(null);
-          const created = await createInvoice({
-            customer,
-            taxRate: effectiveTaxRate,
-            lineItems: payloadLines,
-          });
-          finalizeInvoice(created);
-          setMessage("Invoice created. Take payment or send it from the memo.");
-          setShowSuccess(true);
-          setTimeout(() => setShowSuccess(false), 1200);
-          await refreshCatalog();
-          emitDataRefresh();
-    } catch (err) {
-      setInvoiceCreated(false);
-      const responseError =
-        err && typeof err === "object" && "response" in err
-          ? (err as { response?: { data?: { code?: string; available?: number; message?: string } } }).response?.data
-          : undefined;
-      if (responseError?.code === "INSUFFICIENT_STOCK") {
-        const available = Number(responseError.available ?? 0);
-        const text = `Only ${available} units available`;
-        setError(text);
-        toast.error(text);
-      } else {
-        setError(err instanceof Error ? err.message : "Unable to create invoice");
-      }
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const handleDownloadPDF = () => {
-    if (!invoiceCreated || !completedInvoice) return;
-    void downloadInvoicePdfFor(completedInvoice).then(() => {
-      setShowNextCustomer(true);
-      toast.success("Invoice PDF downloaded");
-    });
-  };
-
-  const handleSendInvoice = async () => {
-    if (!selectedCustomer || !hasPhone || payloadLines.length === 0) {
-      toast.error("Select a customer with phone and add products.");
-      return;
-    }
-    try {
-      setSubmitting(true);
-      setError(null);
-      const created = await createInvoice({
-        customer,
-        taxRate: effectiveTaxRate,
-        lineItems: payloadLines,
-        status: "sent",
-      });
-      finalizeInvoice(created);
-      await downloadInvoicePdfFor(created);
-      setMessage("Invoice created and opened in WhatsApp.");
-      toast.success("Invoice sent successfully");
-      await refreshCatalog();
-      emitDataRefresh();
-
-      const messageText = generateInvoiceWhatsAppMessage({
-        invoice: created,
-        business: getBusinessProfile(),
-        customer: selectedCustomer,
-      });
-      openWhatsApp(selectedCustomer.phone, messageText);
-    } catch (err) {
-      const responseError =
-        err && typeof err === "object" && "response" in err
-          ? (err as { response?: { data?: { code?: string; available?: number; message?: string } } }).response?.data
-          : undefined;
-      if (responseError?.code === "INSUFFICIENT_STOCK") {
-        toast.error(`Only ${Number(responseError.available ?? 0)} units available`);
-      } else {
-        setError(err instanceof Error ? err.message : "Unable to send invoice.");
-        toast.error(err instanceof Error ? err.message : "Unable to send invoice.");
-      }
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const handleMarkAsPaid = async (invoiceId?: string) => {
-    const targetId = invoiceId ?? completedInvoice?.id;
-    if (!targetId) return;
-    try {
-      setSubmitting(true);
-      const updated = await updateInvoicePayment(targetId, {
-        status: "paid",
-        paymentMethod,
-      });
-      if (completedInvoice?.id === targetId) setCompletedInvoice(updated);
-      setCustomerInvoices((current) =>
-        current.map((invoice) => (invoice.id === targetId ? updated : invoice)),
-      );
-      setMessage("Invoice marked as paid.");
-      toast.success("Payment recorded.");
-      await refreshCatalog();
-      if (customer) {
-        const invoices = await getInvoices({ customer });
-        setCustomerInvoices(invoices);
-      }
-      emitDataRefresh();
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Unable to update payment.");
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const applyVoiceTranscript = (transcript: string) => {
-    const parsed = parseVoiceInvoice(transcript, customersRef.current, productsRef.current);
-    setVoiceParseResult(parsed);
-    setVoiceStatus(`Heard: "${parsed.heard}"`);
-
-    if (parsed.action) {
-      switch (parsed.action) {
-        case "download":
-          if (!invoiceCreated) {
-            toast.error("Create an invoice before downloading.");
-            return;
-          }
-          handleDownloadPDF();
-          toast.success("Downloading invoice PDF.");
-          return;
-        case "send":
-          void handleSendInvoice();
-          return;
-        case "generate_invoice":
-          if (!customer || payloadLines.length === 0) {
-            toast.error("Select a customer and add products before generating.");
-            return;
-          }
-          void handleGenerateInvoice();
-          return;
-        case "mark_paid":
-          if (!completedInvoice) {
-            toast.error("No invoice to mark as paid.");
-            return;
-          }
-          void handleMarkAsPaid();
-          return;
-        case "next_customer":
-          resetForNextCustomer();
-          toast.success("Ready for next customer.");
-          return;
-        case "clear":
-          clearInvoice();
-          toast.success("Invoice cleared.");
-          return;
-      }
-    }
-
-    if (parsed.customerId) setCustomer(parsed.customerId);
-
-    const addProductById = (productId: string, qty: number) => {
-      const product = productsRef.current.find((item) => item.id === productId);
-      if (!product) return;
-      
-      setLines((current) => {
-        const next = current.filter((line) => line.productId);
-        const available = Math.max(0, product.stock ?? 0);
-        const safeQty = Math.max(1, Math.min(qty, available || 1));
-        
-        const existing = next.find((item) => item.productId === productId);
-        if (existing) {
-          existing.qty = Math.min(existing.qty + safeQty, available || existing.qty + safeQty);
-        } else {
-          next.push({
-            id: Date.now() + Math.random(),
-            productId: product.id,
-            product: product.name,
-            qty: safeQty,
-            price: product.price,
-          });
-        }
-        return next.length ? next : [emptyLine()];
-      });
-      setInvoiceCreated(false);
-      setCompletedInvoice(null);
-      toast.success(`Added ${product.name} from suggestion.`);
-    };
-
-    let processedAny = false;
-
-    // 1. Process Auto-added lines (>90% confidence)
-    if (parsed.lines && parsed.lines.length > 0) {
-      processedAny = true;
-      const adjustments: string[] = [];
-      setLines((current) => {
-        const next = current.filter((line) => line.productId);
-        for (const line of parsed.lines) {
-          const product = productsRef.current.find((item) => item.id === line.productId);
-          const available = Math.max(0, product?.stock ?? 0);
-          const safeQty = Math.max(1, Math.min(line.qty, available || 1));
-          if (line.qty > safeQty) {
-            adjustments.push(
-              `${line.productName}: Requested ${line.qty}, only ${available} available. Adjusted automatically.`,
-            );
-          }
-          const existing = next.find((item) => item.productId === line.productId);
-          if (existing) {
-            existing.qty = Math.min(existing.qty + safeQty, available || existing.qty + safeQty);
-          } else {
-            next.push({
-              id: Date.now() + Math.random(),
-              productId: line.productId,
-              product: line.productName,
-              qty: safeQty,
-              price: line.price,
-            });
-          }
-        }
-        return next.length ? next : [emptyLine()];
-      });
-      setInvoiceCreated(false);
-      setCompletedInvoice(null);
-      toast.success(`Added ${parsed.lines.length} item(s) from voice.`);
-      if (adjustments.length) {
-        toast.warning(adjustments.join(" "));
-      }
-    }
-
-    // 2. Process Suggestions (60% - 90% confidence)
-    if (parsed.suggestions && parsed.suggestions.length > 0) {
-      processedAny = true;
-      for (const suggestion of parsed.suggestions) {
-        const topCandidates = suggestion.candidates.slice(0, 3);
-        topCandidates.forEach((candidate) => {
-          toast(`Add: ${candidate.productName}?`, {
-            description: `Heard: "${suggestion.originalSegment}" (${candidate.confidence}% match)`,
-            action: {
-              label: `Add ${suggestion.qty}x`,
-              onClick: () => addProductById(candidate.productId, suggestion.qty),
+  // One question at a time, and the most useful shortcut when there is none.
+  const ask = (() => {
+    const question = step === "open" ? questions[0] : undefined;
+    if (question?.kind === "customer") {
+      return {
+        text:
+          question.options.length > 1 ? "Which one is it?" : `Is it ${question.options[0].name}?`,
+        choices: [
+          ...question.options.map((option) => ({
+            label: question.options.length > 1 ? option.name : `Yes, ${option.name}`,
+            run: () => {
+              setCustomerId(option.id);
+              answer();
             },
-            duration: 10000,
-          });
-        });
-      }
+          })),
+          {
+            label: "Someone else",
+            run: () => {
+              answer();
+              setPicking({ kind: "customer" });
+            },
+          },
+        ],
+      };
     }
+    if (question?.kind === "product") {
+      return {
+        text: question.note ?? `Which one is “${question.said}”?`,
+        choices: [
+          ...question.options.map((option) => ({
+            label: option.name,
+            run: () => answer({ productId: option.productId, qty: question.qty }),
+          })),
+          { label: "Skip", run: () => answer() },
+        ],
+      };
+    }
+    if (question?.kind === "stock") {
+      const { left, name, productId } = question;
+      return {
+        text: left > 0 ? `Only ${left} more of ${name} in stock.` : `No more ${name} in stock.`,
+        choices: [
+          ...(left > 0
+            ? [{ label: `Add ${left}`, run: () => answer({ productId, qty: left }) }]
+            : []),
+          { label: left > 0 ? "Skip" : "OK", run: () => answer() },
+        ],
+      };
+    }
+    if (question?.kind === "short") {
+      const { left, name, productId } = question;
+      const settle = (next: BillLine[]) => {
+        setFresh([]);
+        setLines(next);
+        answer();
+      };
+      return {
+        text: left > 0 ? `Only ${left} left of ${name}.` : `${name} just sold out.`,
+        choices: [
+          ...(left > 0
+            ? [
+                {
+                  label: `Change to ${left}`,
+                  run: () =>
+                    settle(
+                      lines.map((line) =>
+                        line.productId === productId ? { ...line, qty: left } : line,
+                      ),
+                    ),
+                },
+              ]
+            : []),
+          {
+            label: "Take it off the bill",
+            run: () => settle(lines.filter((line) => line.productId !== productId)),
+          },
+        ],
+      };
+    }
+    if (question?.kind === "unknown") {
+      return {
+        text: `“${question.said}” is not a product or customer here.`,
+        choices: [
+          {
+            label: "Find product",
+            run: () => {
+              answer();
+              setPicking({ kind: "product", qty: 1, said: question.said });
+            },
+          },
+          ...(customerId
+            ? []
+            : [
+                {
+                  label: "New customer",
+                  run: () => {
+                    answer();
+                    setNewCustomer(question.said);
+                  },
+                },
+              ]),
+          { label: "Skip", run: () => answer() },
+        ],
+      };
+    }
+    if (step !== "open") return null;
+    if (customer && lines.length === 0 && usual.length > 0) {
+      return {
+        text: `${customer.name.split(" ")[0]} usually buys`,
+        choices: [
+          ...(usual.length > 1
+            ? [
+                {
+                  label: "All of these",
+                  run: () => {
+                    let next = lines;
+                    for (const item of usual)
+                      next = addProduct(next, item.productId, item.qty, products).lines;
+                    print(lines, next);
+                  },
+                },
+              ]
+            : []),
+          ...usual.map((item) => ({
+            label: `${item.qty} ${item.name}`,
+            run: () => print(lines, addProduct(lines, item.productId, item.qty, products).lines),
+          })),
+        ],
+      };
+    }
+    if (!customer && lines.length > 0 && recentCustomers.length > 0) {
+      return {
+        text: "Who is buying?",
+        choices: [
+          ...recentCustomers.map(({ id, name }) => ({ label: name, run: () => setCustomerId(id) })),
+          { label: "Someone else", run: () => setPicking({ kind: "customer" }) },
+        ],
+      };
+    }
+    return null;
+  })();
 
-    // 3. Process Clarifications (<60% confidence)
-    if (parsed.clarifications && parsed.clarifications.length > 0) {
-      processedAny = true;
-      for (const segment of parsed.clarifications) {
-        toast.error(`Could not match "${segment}". Please say the product name more clearly.`, {
-          duration: 6000,
-        });
-      }
-    }
+  const finished = step === "unpaid" || step === "paying" || step === "paid";
+  const message = problem ?? speech.problem ?? notice;
+  const paymentLink =
+    invoice && business && step !== "paid" ? paymentLinkFor(invoice, business) : "";
 
-    if (parsed.customerId && !parsed.lines.length && (!parsed.suggestions || !parsed.suggestions.length) && (!parsed.clarifications || !parsed.clarifications.length)) {
-      toast.success(`Selected customer ${parsed.customerName ?? "match"}.`);
-      return;
-    }
-
-    if (!processedAny && !parsed.customerId) {
-      toast.error("Could not match voice input. Try again or add manually.");
-    }
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    take(typed);
   };
-
-  voiceHandlersRef.current = {
-    applyVoice: applyVoiceTranscript,
-    downloadPdf: handleDownloadPDF,
-    sendInvoice: () => void handleSendInvoice(),
-    generateInvoice: () => void handleGenerateInvoice(),
-    markPaid: () => void handleMarkAsPaid(),
-    nextCustomer: resetForNextCustomer,
-    clearInvoice: clearInvoice,
-  };
-
-  const voiceSummary = voiceParseResult ? formatVoiceParseSummary(voiceParseResult) : null;
 
   return (
-    <DashboardLayout title="Billing">
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] lg:gap-8">
-        <div className="glass-card min-w-0 rounded-xl p-4 md:p-6">
-          <div className="mb-5 flex items-center justify-between gap-3">
-            <h2 className="text-lg font-semibold">New invoice</h2>
-            <Button
-              type="button"
-              variant={listening ? "destructive" : "outline"}
-              onClick={toggleVoice}
-              disabled={!voiceSupported}
-              title={voiceSupported ? undefined : "This browser does not support voice input"}
+    <DashboardLayout title="Billing" fill>
+      <MotionConfig reducedMotion="user">
+        <div className="flex h-full flex-col md:grid md:grid-cols-[minmax(0,36rem)_minmax(0,28rem)] md:justify-center md:gap-12 md:px-6">
+          {/* The paper */}
+          <div className="relative min-h-0 flex-1 md:order-2 md:h-full">
+            <div
+              aria-hidden
+              className="absolute inset-x-3 top-1 z-0 mx-auto h-4 max-w-[24rem] rounded-full md:max-w-[27rem] bg-panel shadow-[inset_0_3px_4px_#000]"
+            />
+            <div
+              ref={paperArea}
+              className="absolute inset-x-0 bottom-0 top-3 overflow-y-auto overflow-x-hidden px-5 pb-6"
             >
-              <Mic /> {listening ? "Stop listening" : "Speak the order"}
-            </Button>
-          </div>
-
-          {voiceStatus && (
-            <div className="mb-4 space-y-1 rounded-md bg-muted p-3 text-sm">
-              <div>{voiceStatus}</div>
-              {voiceSummary && (
-                <>
-                  <div>Customer: {voiceSummary.customer}</div>
-                  <div>Items: {voiceSummary.items}</div>
-                  <div>Action: {voiceSummary.action}</div>
-                </>
-              )}
-            </div>
-          )}
-
-          <div className="space-y-5">
-            <div>
-              <div className="mb-2 flex items-center justify-between">
-                <Label>Customer</Label>
-                <Button type="button" variant="ghost" size="sm" onClick={() => openCreateCustomer()}>
-                  <UserPlus /> Add customer
-                </Button>
-              </div>
-              <CustomerSearchCombobox
-                customers={customers}
-                value={customer}
-                onSelect={setCustomer}
-                onCreateNew={openCreateCustomer}
-                loading={customersLoading}
-              />
-            </div>
-
-            {selectedCustomer && customerStats && (
-              <div className="rounded-lg bg-muted p-4 text-sm">
-                <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                  <div>
-                    {customerStats.purchases === 0
-                      ? "First purchase"
-                      : `${customerStats.purchases} ${customerStats.purchases === 1 ? "invoice" : "invoices"} so far, ${formatCurrency(customerStats.billed)} billed`}
-                  </div>
-                  {customerStats.pending > 0 && (
-                    <div className="font-medium text-destructive">
-                      Owes {formatCurrency(customerStats.pending)}
-                    </div>
-                  )}
-                  {hasPhone && (
-                    <Button type="button" variant="link" className="h-auto p-0" onClick={openSendSms}>
-                      Send SMS
-                    </Button>
-                  )}
-                </div>
-                {recentCustomerInvoices.length > 0 && (
-                  <details className="mt-3">
-                    <summary className="cursor-pointer font-medium text-primary">
-                      Previous invoices
-                    </summary>
-                    <div className="mt-2 divide-y divide-border">
-                    {recentCustomerInvoices.map((invoice) => (
-                      <div
-                        key={invoice.id}
-                        className="flex flex-wrap items-center gap-x-2 gap-y-1 py-2"
-                      >
-                        <div className="min-w-0 flex-1">
-                          <div>{invoice.id}</div>
-                          <div className="text-xs text-muted-foreground">
-                            {formatDate(invoice.createdAt)}, {invoice.items}{" "}
-                            {invoice.items === 1 ? "item" : "items"}
-                          </div>
-                        </div>
-                        <PaymentStatusBadge status={invoice.status} />
-                        <div className="font-semibold text-sm">{formatCurrency(invoice.amount)}</div>
-                        <Button type="button" size="sm" variant="ghost" onClick={() => repeatOrder(invoice)}>
-                          <RotateCcw className="h-3.5 w-3.5 mr-1" /> Repeat
-                        </Button>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => void downloadInvoicePdfFor(invoice)}
-                        >
-                          <Download className="h-3.5 w-3.5 mr-1" /> PDF
-                        </Button>
-                        {isUnpaidInvoiceStatus(invoice.status) && (
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="ghost"
-                            disabled={submitting}
-                            onClick={() => void handleMarkAsPaid(invoice.id)}
-                          >
-                            Mark Paid
-                          </Button>
-                        )}
-                      </div>
-                    ))}
-                    </div>
-                  </details>
-                )}
-              </div>
-            )}
-
-            <div>
-              <div className="mb-2 flex items-center justify-between gap-3">
-                <Label htmlFor="barcode">Products</Label>
-                <div className="relative">
-                  <Barcode className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                  <Input
-                    id="barcode"
-                    placeholder="Scan barcode"
-                    value={barcodeInput}
-                    onChange={(e) => setBarcodeInput(e.target.value)}
-                    onKeyPress={handleBarcodeKeyPress}
-                    disabled={scanningBarcode}
-                    className="w-40 pl-9 sm:w-52"
-                  />
-                </div>
-              </div>
-              <div className="space-y-3">
-                {lines.map((line) => (
-                  <div key={line.id} className="space-y-3 rounded-lg border border-border p-3 md:p-4">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex-1 min-w-0">
-                        <Label className="text-xs text-muted-foreground mb-1.5 block">Product</Label>
-                        <ProductSearchCombobox
-                          products={products}
-                          value={line.productId || line.product}
-                          onSelect={(product) => selectProduct(line.id, product)}
-                          loading={productsLoading}
-                        />
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => removeLine(line.id)}
-                        className="mt-5 grid h-10 w-10 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-destructive"
-                        aria-label={line.product ? `Remove ${line.product}` : "Remove this line"}
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    </div>
-                    <div className="flex flex-wrap items-end gap-4">
-                      <div>
-                        <Label className="text-xs text-muted-foreground mb-1.5 block">Quantity</Label>
-                        <QuantityControl
-                          value={line.qty}
-                          max={Math.max(1, products.find((item) => item.id === line.productId)?.stock ?? Number.MAX_SAFE_INTEGER)}
-                          onChange={(qty) => updateLine(line.id, { qty })}
-                        />
-                      </div>
-                      <div className="flex-1 min-w-[120px]">
-                        <Label className="text-xs text-muted-foreground mb-1.5 block">Unit price (₹)</Label>
-                        <Input
-                          type="number"
-                          min={0}
-                          step={0.01}
-                          aria-label="Unit price"
-                          value={line.price}
-                          onChange={(e) =>
-                            updateLine(line.id, { price: Number(e.target.value) || 0 })
-                          }
-                          className="bg-background"
-                        />
-                      </div>
-                      <div className="text-right">
-                        <Label className="text-xs text-muted-foreground mb-1.5 block">Amount</Label>
-                        <div className="font-semibold font-display h-9 flex items-center">
-                          {formatCurrency(line.qty * line.price)}
-                        </div>
-                      </div>
-                    </div>
-                    {line.productId && (() => {
-                      const product = products.find((item) => item.id === line.productId);
-                      if (!product) return null;
-                      const available = Math.max(0, product.stock);
-                      const atMax = line.qty >= available && available > 0;
-                      return (
-                        <p className={atMax ? "text-sm font-medium text-warning" : "text-sm text-muted-foreground"}>
-                          {available === 0
-                            ? "Out of stock"
-                            : atMax
-                              ? `That is all ${available} in stock`
-                              : `${available} in stock`}
-                        </p>
-                      );
-                    })()}
-                  </div>
-                ))}
-              </div>
-              <Button type="button" variant="outline" className="mt-3" onClick={addLine}>
-                <Plus /> Add another product
-              </Button>
-            </div>
-
-            {hasInvalidStock && (
-              <div className="rounded-xl border border-warning/30 bg-warning/10 p-3 text-sm text-warning">
-                One or more products have a quantity above what is in stock. Lower it to continue.
-              </div>
-            )}
-
-            <div className="space-y-1.5 border-t border-border pt-4">
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">Subtotal</span>
-                <span className="font-medium">{formatCurrency(subtotal)}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">GST ({taxPercentLabel})</span>
-                <span className="font-medium">{formatCurrency(tax)}</span>
-              </div>
-              <div className="flex items-baseline justify-between pt-1">
-                <span className="font-semibold">Total</span>
-                <span className="figure text-2xl">{formatCurrency(total)}</span>
-              </div>
-            </div>
-
-            {error && (
-              <div className="rounded-xl border border-destructive/20 bg-destructive/5 p-3 text-sm text-destructive">
-                {error}
-              </div>
-            )}
-            {message && (
-              <div className="rounded-xl border border-accent-brand/20 bg-accent-brand/5 p-3 text-sm text-accent-brand">
-                {message}
-              </div>
-            )}
-
-            <div>
-              <Button
-                size="lg"
-                className="h-12 w-full text-base"
-                onClick={handleGenerateInvoice}
-                disabled={submitting || hasInvalidStock || !customer || payloadLines.length === 0}
-                aria-describedby={missing ? "invoice-missing" : undefined}
-              >
-                {submitting ? (
-                  <>
-                    <Loader2 className="animate-spin" /> Creating invoice…
-                  </>
-                ) : showSuccess ? (
-                  <>
-                    <Check /> Invoice created
-                  </>
-                ) : (
-                  "Create invoice"
-                )}
-              </Button>
-              {missing && !finished && (
-                <p id="invoice-missing" className="mt-2 text-center text-sm text-muted-foreground">
-                  {missing}
-                </p>
-              )}
-            </div>
-          </div>
-        </div>
-
-        <div className="min-w-0">
-          <div className="cash-memo mr-2 px-5 pb-6 pt-7 lg:sticky lg:top-24">
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <h2 className="text-xl font-semibold leading-tight">{storeName}</h2>
-                {storeAddress && (
-                  <p className="mt-1 text-sm text-muted-foreground">{storeAddress}</p>
-                )}
-                {storeGst && <p className="text-sm text-muted-foreground">GSTIN {storeGst}</p>}
-              </div>
-              {finished && <PaymentStatusBadge status={finished.status} />}
-            </div>
-
-            <dl className="mt-4 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 border-y border-foreground/70 py-2.5 text-sm">
-              <dt className="text-muted-foreground">Invoice</dt>
-              <dd className="text-right">{finished?.id ?? "Numbered when created"}</dd>
-              <dt className="text-muted-foreground">Date</dt>
-              <dd className="text-right">
-                {formatDate(finished?.createdAt ?? new Date().toISOString())}
-              </dd>
-              <dt className="text-muted-foreground">Customer</dt>
-              <dd className="truncate text-right font-medium">
-                {finished?.customer ?? selectedCustomer?.name ?? "Not chosen yet"}
-              </dd>
-            </dl>
-
-            <ul className="max-h-72 divide-y divide-border overflow-y-auto">
-              {memoLines.length === 0 && (
-                <li className="py-6 text-center text-sm text-muted-foreground">
-                  Products you add will be listed here.
-                </li>
-              )}
-              {memoLines.map((line) => (
-                <li key={line.key} className="flex items-baseline justify-between gap-3 py-2.5">
-                  <div className="min-w-0">
-                    <div className="truncate">{line.name}</div>
-                    <div className="text-sm text-muted-foreground">
-                      {line.qty} × {formatCurrency(line.price)}
-                    </div>
-                  </div>
-                  <div className="shrink-0 font-medium">{formatCurrency(line.qty * line.price)}</div>
-                </li>
-              ))}
-            </ul>
-
-            <dl className="border-t border-foreground/70 pt-3 text-sm">
-              <div className="flex justify-between">
-                <dt className="text-muted-foreground">GST ({taxPercentLabel})</dt>
-                <dd>{formatCurrency(finished?.tax ?? tax)}</dd>
-              </div>
-              {paidAmount > 0 && (
-                <div className="mt-1 flex justify-between text-accent-brand">
-                  <dt>Paid{finished?.paymentMethod ? ` by ${finished.paymentMethod}` : ""}</dt>
-                  <dd>{formatCurrency(paidAmount)}</dd>
-                </div>
-              )}
-              <div className="mt-1 flex items-baseline justify-between">
-                <dt className="text-base font-medium">To pay</dt>
-                <dd className="figure text-3xl">{formatCurrency(remainingAmount)}</dd>
-              </div>
-            </dl>
-
-            {finished && isUnpaidInvoiceStatus(finished.status) && (
-              <div className="mt-4 flex gap-2">
-                <Select value={paymentMethod} onValueChange={setPaymentMethod}>
-                  <SelectTrigger className="w-28" aria-label="Payment method">
-                    <SelectValue placeholder="Paid by" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="Cash">Cash</SelectItem>
-                    <SelectItem value="UPI">UPI</SelectItem>
-                  </SelectContent>
-                </Select>
-                <Button
-                  className="flex-1 bg-accent-brand text-accent-brand-foreground hover:bg-accent-brand/90"
-                  onClick={() => void handleMarkAsPaid()}
-                  disabled={submitting}
+              <AnimatePresence mode="popLayout">
+                <Receipt
+                  key={requestId}
+                  state={finished ? "torn" : step === "saving" ? "saving" : "open"}
+                  shopName={business?.storeName || shop?.name || "Your shop"}
+                  shopDetail={business?.gstNumber ? `GSTIN ${business.gstNumber}` : undefined}
+                  customer={invoice?.customer ?? customer?.name ?? null}
+                  onPickCustomer={() => setPicking({ kind: "customer" })}
+                  number={invoice?.id}
+                  date={formatDate(new Date().toISOString())}
+                  lines={lines}
+                  fresh={fresh}
+                  maxQty={(id) => products.find((product) => product.id === id)?.stock ?? 0}
+                  onChangeLine={(id, change) => {
+                    setFresh([]);
+                    setLines((current) =>
+                      current.map((line) =>
+                        line.productId === id ? { ...line, ...change } : line,
+                      ),
+                    );
+                  }}
+                  onRemoveLine={(id) => {
+                    setFresh([]);
+                    setLines((current) => current.filter((line) => line.productId !== id));
+                  }}
+                  received={step === "paid"}
                 >
-                  <Check /> Mark as paid
-                </Button>
+                  {business?.gstNumber && lines.length > 0 && !finished && (
+                    <p className="mt-1 text-sm text-paper-muted">Prices include GST</p>
+                  )}
+                  {finished && (
+                    <div className="mt-3">
+                      {step !== "paid" && (
+                        <>
+                          <div role="group" aria-label="How they are paying" className="flex">
+                            {(["UPI", "Cash"] as const).map((option) => (
+                              <button
+                                key={option}
+                                type="button"
+                                aria-pressed={method === option}
+                                onClick={() => setMethod(option)}
+                                className={cn(
+                                  "h-11 flex-1 border-2 border-paper-ink font-semibold",
+                                  method === option ? "bg-paper-ink text-paper" : "text-paper-ink",
+                                )}
+                              >
+                                {option}
+                              </button>
+                            ))}
+                          </div>
+                          {method === "UPI" &&
+                            (paymentLink ? (
+                              <div className="mt-2 text-center">
+                                <PaymentQr link={paymentLink} className="mx-auto h-44 w-44" />
+                                <p className="mt-1 text-sm text-paper-muted">
+                                  Scan with any UPI app to pay{" "}
+                                  {formatCurrency(invoice!.pendingAmount)}
+                                </p>
+                              </div>
+                            ) : (
+                              <p className="mt-3 text-sm text-paper-muted">
+                                Add your UPI ID in Settings, under Business, to show a QR code here.
+                              </p>
+                            ))}
+                        </>
+                      )}
+                      {step === "paid" && (
+                        <p className="text-[15px]">
+                          Received by {invoice?.paymentMethod || method},{" "}
+                          {formatDate(invoice?.paidAt ?? new Date().toISOString())}
+                        </p>
+                      )}
+                      <div className="mt-3 grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={sendOnWhatsApp}
+                          className="h-11 border-2 border-paper-ink font-semibold"
+                        >
+                          WhatsApp
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void savePdf()}
+                          className="h-11 border-2 border-paper-ink font-semibold"
+                        >
+                          Save PDF
+                        </button>
+                      </div>
+                      {business?.gstNumber && (
+                        <p className="mt-2 text-sm text-paper-muted">Prices include GST</p>
+                      )}
+                    </div>
+                  )}
+                </Receipt>
+              </AnimatePresence>
+            </div>
+          </div>
+
+          {/* The panel: everything the thumb needs */}
+          <div className="z-10 shrink-0 bg-background px-4 pb-3 pt-2 md:order-1 md:flex md:flex-col md:justify-center md:px-0 md:pb-16">
+            {ask && (
+              <div className="mb-2 md:mb-4">
+                <p className="text-[15px] font-medium md:text-xl">{ask.text}</p>
+                <div
+                  className={cn(
+                    "mt-1.5 flex gap-2 pb-1 md:flex-wrap",
+                    questions.length > 0
+                      ? "max-h-40 flex-wrap overflow-y-auto"
+                      : "-mx-4 overflow-x-auto px-4 [scrollbar-width:none] md:mx-0 md:px-0",
+                  )}
+                >
+                  {ask.choices.map((choice) => (
+                    <button
+                      key={choice.label}
+                      type="button"
+                      onClick={choice.run}
+                      className="min-h-11 shrink-0 rounded-md border-2 border-foreground bg-card px-3 text-[15px] font-semibold active:bg-secondary"
+                    >
+                      {choice.label}
+                    </button>
+                  ))}
+                </div>
               </div>
             )}
 
-            {finished && business && (
-              <div className="mt-4">
-                <InvoiceActions invoice={finished} business={business} customer={selectedCustomer} />
-              </div>
-            )}
-
-            {!finished && (
-              <Button
-                variant="outline"
-                className="mt-4 w-full"
-                onClick={handleSendInvoice}
-                disabled={
-                  !selectedCustomer ||
-                  !hasPhone ||
-                  payloadLines.length === 0 ||
-                  hasInvalidStock ||
-                  submitting
+            {/* While a customer is paying, small phones give this space to the QR code. */}
+            <form
+              onSubmit={submit}
+              className={cn("relative", finished && step !== "paid" && "max-md:hidden")}
+            >
+              <input
+                ref={slip}
+                value={speech.listening ? speech.words : typed}
+                readOnly={speech.listening}
+                onChange={(event) => setTyped(event.target.value)}
+                enterKeyHint="done"
+                autoComplete="off"
+                autoCapitalize="off"
+                aria-label="Say or type the order"
+                placeholder={
+                  speech.listening
+                    ? "Listening…"
+                    : finished
+                      ? "Next customer’s order"
+                      : "Say or type the order"
                 }
-              >
-                <Send /> Create and send on WhatsApp
-              </Button>
-            )}
+                className="h-14 w-full rounded-lg bg-panel pl-4 pr-20 text-lg text-panel-foreground placeholder:text-[#a9acb4] md:h-20 md:pl-6 md:text-2xl"
+              />
+              {speech.listening ? (
+                <span
+                  aria-hidden
+                  className="absolute right-4 top-1/2 flex h-7 -translate-y-1/2 items-center gap-1 text-key"
+                >
+                  {[0, 0.3, 0.12, 0.42, 0.2, 0.36].map((delay, index) => (
+                    <span
+                      key={index}
+                      className="h-full w-1 rounded-full bg-current motion-safe:animate-[hearing_0.7s_ease-in-out_infinite]"
+                      style={{ animationDelay: `${delay}s` }}
+                    />
+                  ))}
+                </span>
+              ) : (
+                typed.trim() && (
+                  <button
+                    type="submit"
+                    className="absolute right-1.5 top-1/2 h-11 -translate-y-1/2 rounded-md px-4 text-lg font-bold text-key"
+                  >
+                    Add
+                  </button>
+                )
+              )}
+            </form>
 
-            {showNextCustomer && (
-              <Button className="mt-3 w-full" variant="secondary" onClick={resetForNextCustomer}>
-                <UserRound /> Next customer
-              </Button>
+            <p
+              role="status"
+              className={cn(
+                "text-[15px] leading-snug md:text-lg",
+                message && "pt-1.5",
+                (problem || speech.problem) && "font-medium text-destructive",
+              )}
+            >
+              {message}
+            </p>
+            {catalog === "failed" && (
+              <p role="alert" className="pt-1.5 text-[15px] font-medium text-destructive">
+                Your products and customers did not load.{" "}
+                <button
+                  type="button"
+                  className="min-h-11 underline"
+                  onClick={() => void loadCatalog()}
+                >
+                  Try again
+                </button>
+              </p>
+            )}
+            <p className="sr-only" aria-live="polite">
+              {fresh.length > 0 &&
+                `Added ${fresh.map((id) => lines.find((line) => line.productId === id)?.name).join(", ")}. Total ${formatCurrency(total)}.`}
+              {step === "unpaid" && `Bill ${invoice?.id} saved.`}
+              {step === "paid" && "Paid."}
+            </p>
+
+            <div className="mt-3.5 grid grid-cols-[5.5rem_minmax(0,1fr)] gap-3 md:mt-6 md:grid-cols-[8rem_minmax(0,1fr)]">
+              <MachineKey
+                tone={speech.listening ? "lit" : "panel"}
+                className="h-[4.75rem] md:h-28"
+                aria-label={speech.listening ? "Stop listening" : "Speak the order"}
+                aria-pressed={speech.listening}
+                disabled={step === "saving" || step === "paying"}
+                onClick={speech.listening ? speech.stop : speech.start}
+              >
+                {speech.listening ? (
+                  <Square className="h-7 w-7" fill="currentColor" />
+                ) : (
+                  <Mic className="h-8 w-8" />
+                )}
+              </MachineKey>
+              {finished ? (
+                <MachineKey
+                  tone="go"
+                  className="h-[4.75rem] md:h-28 lg:text-3xl"
+                  disabled={step === "paying"}
+                  onClick={step === "paid" ? startNext : () => void markPaid()}
+                >
+                  {step === "paid"
+                    ? "Next customer"
+                    : step === "paying"
+                      ? "Saving…"
+                      : "Mark as paid"}
+                </MachineKey>
+              ) : (
+                <MachineKey
+                  tone="go"
+                  className="h-[4.75rem] md:h-28 lg:text-3xl"
+                  disabled={step === "saving"}
+                  onClick={() => void tear()}
+                >
+                  {step === "saving" ? "Saving…" : "Tear bill"}
+                </MachineKey>
+              )}
+            </div>
+            {step === "unpaid" && (
+              <button
+                type="button"
+                onClick={startNext}
+                className="mt-1 min-h-11 w-full text-[15px] font-medium underline underline-offset-4"
+              >
+                They will pay later. Next customer
+              </button>
             )}
           </div>
         </div>
-      </div>
 
-      <SendSmsModal
-        open={smsOpen}
-        onOpenChange={(v) => setSmsOpen(v)}
-        customerName={smsTarget?.name ?? selectedCustomer?.name}
-        customerPhone={smsTarget?.phone ?? selectedCustomer?.phone}
-        invoice={smsTarget?.invoice ?? completedInvoice ?? undefined}
-        business={smsTarget?.business ?? business ?? undefined}
-        customer={selectedCustomer}
-      />
+        {flights.map((flight) => (
+          <motion.span
+            key={flight.id}
+            aria-hidden
+            className="pointer-events-none fixed left-0 top-0 z-40 whitespace-nowrap rounded bg-panel px-2 py-1 text-[17px] font-semibold text-panel-foreground"
+            initial={{ x: flight.from.left + 12, y: flight.from.top + 10, opacity: 0 }}
+            animate={{
+              x: flight.to.left + 32,
+              y: flight.to.top + 6,
+              opacity: [0, 1, 1, 0],
+            }}
+            transition={{
+              delay: flight.order * 0.12,
+              x: { type: "spring", stiffness: 420, damping: 36, delay: flight.order * 0.12 },
+              y: { type: "spring", stiffness: 420, damping: 36, delay: flight.order * 0.12 },
+              opacity: {
+                duration: printDelay(0) + 0.06,
+                times: [0, 0.1, 0.85, 1],
+                delay: flight.order * 0.12,
+              },
+            }}
+            onAnimationComplete={() =>
+              setFlights((current) => current.filter((item) => item.id !== flight.id))
+            }
+          >
+            {flight.text}
+          </motion.span>
+        ))}
+      </MotionConfig>
 
-      <Dialog open={customerDialogOpen} onOpenChange={setCustomerDialogOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Add New Customer</DialogTitle>
-          </DialogHeader>
-          <form className="space-y-4" onSubmit={saveInlineCustomer}>
-            <div className="space-y-2">
-              <Label>Name</Label>
-              <Input
-                value={customerForm.name}
-                onChange={(e) => setCustomerForm((c) => ({ ...c, name: e.target.value }))}
-                required
-              />
-            </div>
-            <div className="space-y-2">
-              <Label>Phone</Label>
-              <Input
-                value={customerForm.phone}
-                onChange={(e) =>
-                  setCustomerForm((c) => ({ ...c, phone: e.target.value.replace(/\D/g, "").slice(0, 10) }))
+      {picking && (
+        <PickDialog
+          open
+          title={picking.kind === "customer" ? "Who is buying?" : "Which product?"}
+          initialQuery=""
+          options={
+            picking.kind === "customer"
+              ? customers.map(({ id, name, phone }) => ({ id, name, detail: phone }))
+              : products.map(({ id, name, stock, price }) => ({
+                  id,
+                  name,
+                  detail: stock > 0 ? `${formatCurrency(price)}, ${stock} left` : "Out of stock",
+                  disabled: stock <= 0,
+                }))
+          }
+          createLabel="Add a new customer"
+          onCreate={
+            picking.kind === "customer"
+              ? (name) => {
+                  setPicking(null);
+                  setNewCustomer(name);
                 }
-                required
-              />
-            </div>
-            <div className="space-y-2">
-              <Label>Email</Label>
-              <Input
-                type="email"
-                value={customerForm.email}
-                onChange={(e) => setCustomerForm((c) => ({ ...c, email: e.target.value }))}
-                required
-              />
-            </div>
-            <div className="space-y-2">
-              <Label>Address</Label>
-              <Textarea
-                value={customerForm.address ?? ""}
-                onChange={(e) => setCustomerForm((c) => ({ ...c, address: e.target.value }))}
-                rows={2}
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="new-customer-gst">GST number</Label>
-              <Input
-                id="new-customer-gst"
-                value={customerForm.gstNumber ?? ""}
-                onChange={(e) => setCustomerForm((c) => ({ ...c, gstNumber: e.target.value.toUpperCase() }))}
-              />
-            </div>
-            <div className="space-y-2">
-              <Label>Notes</Label>
-              <Textarea
-                value={customerForm.notes ?? ""}
-                onChange={(e) => setCustomerForm((c) => ({ ...c, notes: e.target.value }))}
-                rows={2}
-              />
-            </div>
-            {customerFormError && <div className="text-sm text-destructive">{customerFormError}</div>}
-            <Button type="submit" className="w-full" disabled={savingCustomer}>
-              {savingCustomer ? "Saving..." : "Save Customer"}
-            </Button>
-          </form>
-        </DialogContent>
-      </Dialog>
+              : undefined
+          }
+          onPick={(id) => {
+            setPicking(null);
+            if (picking.kind === "customer") setCustomerId(id);
+            else answerWithProduct(id, picking.qty);
+          }}
+          onClose={() => setPicking(null)}
+        />
+      )}
+      {newCustomer !== null && (
+        <NewCustomerDialog
+          name={newCustomer}
+          onClose={() => setNewCustomer(null)}
+          onSaved={(saved) => {
+            setCustomers((current) => [saved, ...current]);
+            setCustomerId(saved.id);
+            setNewCustomer(null);
+          }}
+        />
+      )}
     </DashboardLayout>
   );
+
+  function answerWithProduct(productId: string, qty: number) {
+    const result = addProduct(lines, productId, qty, products);
+    print(lines, result.lines);
+    if (result.question) setQuestions((current) => [result.question!, ...current]);
+  }
 }

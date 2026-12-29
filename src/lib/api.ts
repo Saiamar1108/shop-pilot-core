@@ -556,14 +556,24 @@ export async function getInvoiceSummary(params?: Record<string, any>) {
   }, { ...params, _summary: true });
 }
 
+// Long enough for slow 3G, short enough that nobody stands waiting for a dead line.
+const SAVE_TIMEOUT = 20000;
+
+/** Puts the demo shop back to its starting state. Refused for any other shop. */
+export async function resetDemoShop() {
+  await api.post("/demo/reset", undefined, { timeout: 60000 });
+}
+
 export async function createInvoice(payload: {
   customer: string;
   lineItems: Array<{ product: string; quantity: number; unitPrice?: number }>;
   status?: Invoice["status"];
   taxRate?: number;
   dueDate?: string;
+  /** The same id on a retry returns the first bill instead of making a second. */
+  requestId?: string;
 }) {
-  const response = await api.post<ApiResponse<any>>("/invoices", payload);
+  const response = await api.post<ApiResponse<any>>("/invoices", payload, { timeout: SAVE_TIMEOUT });
   invalidateCache("invoices");
   invalidateCache("products");
   invalidateCache("analytics");
@@ -575,7 +585,9 @@ export async function updateInvoicePayment(
   id: string,
   payload: { status: Invoice["status"]; paidAmount?: number; paymentMethod?: string },
 ) {
-  const response = await api.put<ApiResponse<any>>(`/invoices/${id}/payment`, payload);
+  const response = await api.put<ApiResponse<any>>(`/invoices/${id}/payment`, payload, {
+    timeout: SAVE_TIMEOUT,
+  });
   invalidateCache("invoices");
   invalidateCache("analytics");
   invalidateCache("customers");

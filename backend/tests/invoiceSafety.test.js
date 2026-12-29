@@ -53,7 +53,11 @@ test("two shops may use the same request id", async () => {
     const shop = await api.createShop(name);
     const customer = await shop.addCustomer();
     const product = await shop.addProduct({ sku: "SAME", name: "Tea" });
-    const response = await shop.request("POST", "/invoices", bill(customer, product, 1, { requestId: "bill-1" }));
+    const response = await shop.request(
+      "POST",
+      "/invoices",
+      bill(customer, product, 1, { requestId: "bill-1" }),
+    );
     assert.equal(response.status, 201);
     ids.push(response.body.data._id);
   }

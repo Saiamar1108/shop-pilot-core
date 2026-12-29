@@ -19,12 +19,16 @@ export type VoiceSuggestion = {
     price: number;
     confidence: number;
   }>;
+  /** Shown with the question when the amount said cannot be billed as it is. */
+  note?: string;
 };
 
 export type ParsedVoiceInvoice = {
   heard: string;
   customerId: string | null;
   customerName: string | null;
+  /** Several people fit the name, or it was heard slightly wrong: ask, do not pick. */
+  customerChoices: Array<{ id: string; name: string }>;
   lines: ParsedVoiceLine[];
   suggestions: VoiceSuggestion[];
   clarifications: string[];
@@ -44,33 +48,114 @@ const NUMBER_WORDS: Record<string, number> = {
   nine: 9,
   ten: 10,
   eleven: 11,
+  twelve: 12,
+  fifteen: 15,
+  twenty: 20,
   dozen: 12,
   dozens: 12,
   double: 2,
   triple: 3,
+  // Hindi, as speech recognition writes it in Latin letters
+  aadha: 0.5,
+  ek: 1,
+  do: 2,
+  teen: 3,
+  char: 4,
+  chaar: 4,
+  panch: 5,
+  paanch: 5,
+  chhe: 6,
+  che: 6,
+  saat: 7,
+  aath: 8,
+  nau: 9,
+  das: 10,
+  darjan: 12,
 };
 
-const UNIT_MULTIPLIERS: Record<string, number> = {
-  kilo: 1,
-  kilos: 1,
-  kg: 1,
-  kgs: 1,
-  gram: 0.001,
-  grams: 0.001,
-  g: 0.001,
-  packet: 1,
-  packets: 1,
-  pkt: 1,
-  dozen: 12,
-  dozens: 12,
-  piece: 1,
-  pieces: 1,
-  pc: 1,
-  pcs: 1,
-  pack: 1,
-  packs: 1,
-  bottle: 1,
-  bottles: 1,
+// Weights and volumes: "5 kg" is either how much, or which pack.
+const MEASURES: Record<string, { short: string; inKilos: number | null }> = {
+  kg: { short: "kg", inKilos: 1 },
+  kgs: { short: "kg", inKilos: 1 },
+  kilo: { short: "kg", inKilos: 1 },
+  kilos: { short: "kg", inKilos: 1 },
+  g: { short: "g", inKilos: 0.001 },
+  gm: { short: "g", inKilos: 0.001 },
+  gram: { short: "g", inKilos: 0.001 },
+  grams: { short: "g", inKilos: 0.001 },
+  l: { short: "l", inKilos: 1 },
+  litre: { short: "l", inKilos: 1 },
+  litres: { short: "l", inKilos: 1 },
+  liter: { short: "l", inKilos: 1 },
+  ml: { short: "ml", inKilos: null },
+};
+
+const IGNORED_WORDS = new Set([
+  "for",
+  "customer",
+  "bought",
+  "purchased",
+  "ordered",
+  "bill",
+  "of",
+  "the",
+  "a",
+  "an",
+  "please",
+  "packet",
+  "packets",
+  "pkt",
+  "piece",
+  "pieces",
+  "pc",
+  "pcs",
+  "pack",
+  "packs",
+  "bottle",
+  "bottles",
+  "give",
+  "add",
+  "ko",
+  "ka",
+  "ki",
+  "ke",
+  "wala",
+  "wali",
+  "dena",
+  "dedo",
+  "chahiye",
+  "bhi",
+]);
+
+const SEPARATORS = new Set(["and", "plus", "then", "aur", "phir"]);
+
+// What people call it at the counter, against what is printed on the pack.
+const COUNTER_WORDS: Record<string, string> = {
+  aata: "atta",
+  namak: "salt",
+  doodh: "milk",
+  dudh: "milk",
+  cheeni: "sugar",
+  chini: "sugar",
+  shakkar: "sugar",
+  chawal: "rice",
+  tel: "oil",
+  sabun: "soap",
+  pyaz: "onion",
+  pyaaz: "onion",
+  aloo: "potato",
+  aaloo: "potato",
+  tamatar: "tomato",
+  anda: "egg",
+  ande: "egg",
+  chai: "tea",
+  haldi: "turmeric",
+  mirchi: "chilli",
+  dhaniya: "dhania",
+  makkhan: "butter",
+  dahi: "curd",
+  seb: "apple",
+  aam: "mango",
 };
 
 const ALIASES: Record<string, string[]> = {
@@ -91,7 +176,7 @@ const ALIASES: Record<string, string[]> = {
 function normalizeText(value: string) {
   return value
     .toLowerCase()
-    .replace(/[^\w\s\.]/g, " ")
+    .replace(/[^\w\s.]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
 }
@@ -112,10 +197,17 @@ function normalizePlural(word: string): string {
     oranges: "orange",
     chips: "chip",
     sodas: "soda",
+    mangoes: "mango",
   };
   if (plurals[word]) return plurals[word];
   if (word.endsWith("ies")) return word.slice(0, -3) + "y";
-  if (word.endsWith("es") && !word.endsWith("ses") && !word.endsWith("ches") && !word.endsWith("shes")) return word.slice(0, -2);
+  if (
+    word.endsWith("es") &&
+    !word.endsWith("ses") &&
+    !word.endsWith("ches") &&
+    !word.endsWith("shes")
+  )
+    return word.slice(0, -2);
   if (word.endsWith("s") && !word.endsWith("ss")) return word.slice(0, -1);
   return word;
 }
@@ -135,7 +227,7 @@ function levenshteinDistance(a: string, b: string): number {
       } else {
         matrix[i][j] = Math.min(
           matrix[i - 1][j - 1] + 1,
-          Math.min(matrix[i][j - 1] + 1, matrix[i - 1][j] + 1)
+          Math.min(matrix[i][j - 1] + 1, matrix[i - 1][j] + 1),
         );
       }
     }
@@ -143,213 +235,216 @@ function levenshteinDistance(a: string, b: string): number {
   return matrix[b.length][a.length];
 }
 
-function escapeRegExp(string: string) {
-  return string.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-function parseQuantityAndProduct(segment: string): { qty: number; cleanedProduct: string } {
-  const words = segment
-    .toLowerCase()
-    .replace(/[^\w\s\.]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim()
-    .split(" ");
-
-  let qty = 1;
-  let parsedQty = false;
-  let startIndex = 0;
-
-  if (words.length > 0) {
-    const firstWord = words[0];
-    const numeric = parseFloat(firstWord);
-    if (!isNaN(numeric)) {
-      qty = numeric;
-      parsedQty = true;
-      startIndex = 1;
-    } else if (NUMBER_WORDS[firstWord] !== undefined) {
-      qty = NUMBER_WORDS[firstWord];
-      parsedQty = true;
-      startIndex = 1;
-    }
-  }
-
-  if (parsedQty && startIndex < words.length) {
-    const nextWord = words[startIndex];
-    if (UNIT_MULTIPLIERS[nextWord] !== undefined) {
-      qty = qty * UNIT_MULTIPLIERS[nextWord];
-      startIndex++;
-    }
-  } else if (!parsedQty && words.length > 0) {
-    const firstWord = words[0];
-    if (firstWord === "half" && words.length > 1) {
-      const secondWord = words[1];
-      if (secondWord === "dozen" || secondWord === "dozens") {
-        qty = 6;
-        startIndex = 2;
-        parsedQty = true;
-      } else if (UNIT_MULTIPLIERS[secondWord] !== undefined) {
-        qty = 0.5 * UNIT_MULTIPLIERS[secondWord];
-        startIndex = 2;
-        parsedQty = true;
-      }
-    }
-  }
-
-  const remainingWords = words.slice(startIndex).map(normalizePlural);
-  const cleanedProduct = remainingWords.join(" ").trim();
-
-  return { qty, cleanedProduct };
-}
-
 export function detectVoiceAction(text: string): VoiceAction {
   const normalized = normalizeText(text);
-  if (/\bdownload\s+invoice\b/.test(normalized)) return "download";
-  if (/\bsend\s+invoice\b/.test(normalized)) return "send";
-  if (/\bgenerate\s+invoice\b/.test(normalized)) return "generate_invoice";
+  if (/\bdownload\s+(?:the\s+)?(?:invoice|bill)\b/.test(normalized)) return "download";
+  if (/\bsend\s+(?:the\s+)?(?:invoice|bill)\b/.test(normalized)) return "send";
+  if (/\b(?:generate|create|make|print|tear)\s+(?:the\s+)?(?:invoice|bill)\b/.test(normalized))
+    return "generate_invoice";
   if (/\bmark\s+(?:as\s+)?paid\b/.test(normalized)) return "mark_paid";
   if (/\bnext\s+customer\b/.test(normalized)) return "next_customer";
-  if (/\bclear\s+invoice\b/.test(normalized)) return "clear";
+  if (/\bclear\s+(?:the\s+)?(?:invoice|bill)\b/.test(normalized)) return "clear";
   return null;
 }
 
-function scoreCustomerMatch(text: string, customer: Customer) {
-  const normalized = normalizeText(text);
-  const name = normalizeText(customer.name);
-  if (!name) return 0;
+type Word = { raw: string; text: string };
+type Token =
+  | { kind: "break" }
+  | { kind: "number"; value: number; raw: string }
+  | { kind: "measure"; value: number; unit: string; raw: string }
+  | { kind: "word"; raw: string; text: string };
 
-  let score = 0;
-  if (normalized.includes(name)) score += 100;
+const nameWords = (name: string) =>
+  normalizeText(name)
+    .split(" ")
+    .filter((word) => word.length > 1 && !IGNORED_WORDS.has(word));
 
-  const parts = name.split(" ").filter((part) => part.length > 1);
-  for (const part of parts) {
-    if (new RegExp(`\\b${part}\\b`).test(normalized)) score += 30;
-    else if (normalized.includes(part)) score += 15;
-  }
-
-  const forMatch = normalized.match(/\bfor\s+([a-z]+(?:\s+[a-z]+)?)\b/);
-  if (forMatch) {
-    const target = forMatch[1];
-    if (name.includes(target) || target.split(" ").every((word) => name.includes(word))) {
-      score += 80;
-    }
-  }
-
-  const customerMatch = normalized.match(/\bcustomer\s+([a-z]+(?:\s+[a-z]+)?)\b/);
-  if (customerMatch) {
-    const target = customerMatch[1];
-    if (name.includes(target) || target.split(" ").every((word) => name.includes(word))) {
-      score += 90;
-    }
-  }
-
-  const boughtMatch = normalized.match(/^([a-z]+(?:\s+[a-z]+)?)\s+(?:bought|purchased|ordered)\b/);
-  if (boughtMatch) {
-    const target = boughtMatch[1];
-    if (name.startsWith(target) || name.includes(target)) score += 70;
-  }
-
-  return score;
+function toWords(text: string): Word[] {
+  return text
+    .replace(/[,;|\n]+/g, " , ")
+    .replace(/(\D)\.(?=\s|$)/g, "$1 , ")
+    .split(/\s+/)
+    .map((raw) => ({
+      raw: raw.replace(/^[^\w,]+|[^\w,]+$/g, ""),
+      text: raw === "," ? "," : raw.toLowerCase().replace(/[^\w.]/g, ""),
+    }))
+    .filter((word) => word.text);
 }
 
-function findCustomer(text: string, customers: Customer[]) {
-  const ranked = customers
-    .map((customer) => ({ customer, score: scoreCustomerMatch(text, customer) }))
-    .filter((entry) => entry.score > 0)
-    .sort((a, b) => b.score - a.score);
+const toNumber = (text: string) =>
+  /^\d+(\.\d+)?$/.test(text) ? Number(text) : (NUMBER_WORDS[text] ?? null);
 
-  return ranked[0]?.customer ?? null;
+// Finds who the bill is for, and which words said so.
+function findCustomer(words: Word[], customers: Customer[], products: Product[]) {
+  const spoken = new Set(words.map((word) => word.text));
+  const productWords = new Set(
+    products.flatMap((product) => normalizeText(product.name).split(" ")),
+  );
+
+  const scored = customers
+    .map((customer) => {
+      const parts = nameWords(customer.name);
+      const heard = parts.filter((part) => spoken.has(part) && !productWords.has(part));
+      return { customer, heard, complete: heard.length === parts.length };
+    })
+    .filter((entry) => entry.heard.length > 0);
+  const most = Math.max(0, ...scored.map((entry) => entry.heard.length));
+  let best = scored.filter((entry) => entry.heard.length === most);
+  const complete = best.filter((entry) => entry.complete);
+  if (complete.length === 1) best = complete;
+
+  if (best.length > 0) {
+    return {
+      matches: best.map((entry) => entry.customer),
+      certain: best.length === 1,
+      used: new Set(best.flatMap((entry) => entry.heard)),
+    };
+  }
+
+  // Nobody by that name. A name comes before the first number, so look there for a near miss.
+  const opening = words.slice(
+    0,
+    words.findIndex((word) => word.text === "," || toNumber(word.text) !== null),
+  );
+  for (const { text } of opening) {
+    if (text.length < 4 || productWords.has(text) || COUNTER_WORDS[text]) continue;
+    const near = customers.filter((customer) =>
+      nameWords(customer.name).some(
+        (part) => part.length >= 4 && levenshteinDistance(text, part) <= (text.length > 6 ? 2 : 1),
+      ),
+    );
+    if (near.length > 0) return { matches: near, certain: false, used: new Set([text]) };
+  }
+
+  return { matches: [], certain: false, used: new Set<string>() };
 }
 
-function scoreProductMatch(segment: string, product: Product): number {
-  const segmentNorm = segment.toLowerCase().trim();
-  const productName = product.name.toLowerCase().trim();
-  const productSku = product.sku.toLowerCase().trim();
+function tokenize(words: Word[]): Token[] {
+  const tokens: Token[] = [];
 
-  if (!segmentNorm) return 0;
+  for (let i = 0; i < words.length; i += 1) {
+    const { raw, text } = words[i];
+    const next = words[i + 1];
 
-  // 1. Exact Match
-  if (productName === segmentNorm || productSku === segmentNorm) {
-    return 100;
-  }
-
-  // 2. Starts With Match
-  if (productName.startsWith(segmentNorm)) {
-    return 95;
-  }
-
-  // 3. Contains Match (word boundary or substring)
-  if (productName.includes(segmentNorm)) {
-    const regex = new RegExp(`\\b${escapeRegExp(segmentNorm)}\\b`);
-    if (regex.test(productName)) {
-      return 90;
+    if (text === "," || SEPARATORS.has(text)) {
+      tokens.push({ kind: "break" });
+      continue;
     }
-    return 80;
-  }
 
-  // 4. Normalized Token Match (plural/singular aligned)
-  const segmentNormalizedWords = segmentNorm.split(" ").map(normalizePlural);
-  const productNameNormalizedWords = productName.split(" ").map(normalizePlural);
-
-  const segNormJoined = segmentNormalizedWords.join(" ");
-  const prodNormJoined = productNameNormalizedWords.join(" ");
-
-  if (prodNormJoined === segNormJoined) {
-    return 95;
-  }
-  if (prodNormJoined.startsWith(segNormJoined)) {
-    return 90;
-  }
-  if (prodNormJoined.includes(segNormJoined)) {
-    const regex = new RegExp(`\\b${escapeRegExp(segNormJoined)}\\b`);
-    if (regex.test(prodNormJoined)) {
-      return 85;
+    const joined = text.match(/^(\d+(?:\.\d+)?)([a-z]+)$/);
+    if (joined && MEASURES[joined[2]]) {
+      tokens.push({ kind: "measure", value: Number(joined[1]), unit: joined[2], raw });
+      continue;
     }
-    return 75;
+
+    const value = toNumber(text);
+    if (value !== null) {
+      if (next && /^(dozens?|darjan)$/.test(next.text)) {
+        tokens.push({ kind: "number", value: value * 12, raw: `${raw} ${next.raw}` });
+        i += 1;
+      } else if (next && MEASURES[next.text]) {
+        tokens.push({ kind: "measure", value, unit: next.text, raw: `${raw} ${next.raw}` });
+        i += 1;
+      } else {
+        tokens.push({ kind: "number", value, raw });
+      }
+      continue;
+    }
+
+    if (!IGNORED_WORDS.has(text)) tokens.push({ kind: "word", raw, text });
   }
 
-  // stand-alone token exact match (e.g. "eggs" inside product name tokens list)
-  if (productNameNormalizedWords.includes(segNormJoined)) {
-    return 92;
-  }
+  return tokens;
+}
 
-  // 5. Alias Match
-  for (const [key, aliasList] of Object.entries(ALIASES)) {
-    const isAliasMatch =
-      key === segmentNorm ||
-      aliasList.some((alias) => segmentNorm.includes(alias) || alias.includes(segmentNorm));
-    if (isAliasMatch) {
-      if (productName.includes(key)) {
-        return 85;
+type Segment = {
+  words: Array<{ raw: string; text: string }>;
+  count: number | null;
+  measure: { value: number; unit: string } | null;
+  raw: string[];
+};
+
+// Cuts "two atta one salt" into "two atta" and "one salt". Also reads it the other
+// way round, "atta two salt one", which is just as common at a counter.
+function toSegments(tokens: Token[]): Segment[] {
+  const segments: Segment[] = [];
+  let chunk: Exclude<Token, { kind: "break" }>[] = [];
+
+  const closeChunk = () => {
+    if (chunk.length === 0) return;
+    const numberLast = chunk[0].kind === "word" && chunk[chunk.length - 1].kind === "number";
+    const fresh = (): Segment => ({ words: [], count: null, measure: null, raw: [] });
+    let current = fresh();
+    const push = () => {
+      if (current.raw.length > 0) segments.push(current);
+      current = fresh();
+    };
+
+    for (const token of chunk) {
+      if (token.kind === "word") {
+        current.words.push(token);
+        current.raw.push(token.raw);
+      } else if (numberLast) {
+        current.raw.push(token.raw);
+        if (token.kind === "number") {
+          current.count = token.value;
+          push();
+        } else {
+          current.measure = token;
+        }
+      } else {
+        // "atta 5 kg": the weight describes the atta already named
+        const describesPack = token.kind === "measure" && current.words.length > 0;
+        if (!describesPack && current.words.length > 0) push();
+        current.raw.push(token.raw);
+        if (token.kind === "number") current.count = token.value;
+        else current.measure = token;
       }
     }
+    push();
+    chunk = [];
+  };
+
+  for (const token of tokens) {
+    if (token.kind === "break") closeChunk();
+    else chunk.push(token);
+  }
+  closeChunk();
+
+  return segments;
+}
+
+// At or above this, every word said is on the pack. Below it, it is only a resemblance.
+const CLEAR_MATCH = 90;
+const POSSIBLE_MATCH = 60;
+
+function scoreProductMatch(spoken: string[], product: Product): number {
+  const phrase = spoken.join(" ");
+  if (!phrase) return 0;
+
+  const name = normalizeText(product.name);
+  const nameTokens = name.split(" ").map(normalizePlural);
+
+  if (name === phrase || normalizeText(product.sku) === phrase) return 100;
+  if (spoken.every((word) => nameTokens.includes(word))) {
+    return nameTokens[0] === spoken[0] ? 95 : CLEAR_MATCH;
+  }
+  if (name.includes(phrase)) return 80;
+
+  for (const [key, aliases] of Object.entries(ALIASES)) {
+    if ((key === phrase || aliases.includes(phrase)) && name.includes(key)) return 85;
   }
 
-  // 6. Fuzzy Match (Levenshtein overlap)
-  const segmentTokens = segmentNormalizedWords.filter((t) => t.length > 1);
-  const nameTokens = productNameNormalizedWords.filter((t) => t.length > 1);
-
-  let matchCount = 0;
-  for (const st of segmentTokens) {
-    for (const nt of nameTokens) {
-      if (nt.includes(st) || st.includes(nt)) {
-        matchCount++;
-        break;
-      }
-      const dist = levenshteinDistance(st, nt);
-      const maxLength = Math.max(st.length, nt.length);
-      if (dist <= 2 && maxLength > 3) {
-        matchCount++;
-        break;
-      }
-    }
-  }
-
-  if (matchCount > 0 && segmentTokens.length > 0) {
-    const ratio = matchCount / segmentTokens.length;
-    return Math.floor(ratio * 70);
-  }
-
-  return 0;
+  // A resemblance: some words match, or were heard one or two letters off.
+  const long = spoken.filter((word) => word.length > 2);
+  const alike = long.filter((word) =>
+    nameTokens.some(
+      (token) =>
+        token.length > 3 &&
+        (token === word || levenshteinDistance(word, token) <= (word.length > 5 ? 2 : 1)),
+    ),
+  );
+  return long.length > 0 ? Math.floor((alike.length / long.length) * 70) : 0;
 }
 
 export function parseVoiceInvoice(
@@ -358,115 +453,97 @@ export function parseVoiceInvoice(
   products: Product[],
 ): ParsedVoiceInvoice {
   const heard = text.trim();
-  const action = detectVoiceAction(heard);
+  const result: ParsedVoiceInvoice = {
+    heard,
+    customerId: null,
+    customerName: null,
+    customerChoices: [],
+    lines: [],
+    suggestions: [],
+    clarifications: [],
+    action: detectVoiceAction(heard),
+  };
+  if (result.action) return result;
 
-  if (action) {
-    return {
-      heard,
-      customerId: null,
-      customerName: null,
-      lines: [],
-      suggestions: [],
-      clarifications: [],
-      action,
-    };
+  const words = toWords(heard);
+  const who = findCustomer(words, customers, products);
+  if (who.certain) {
+    result.customerId = who.matches[0].id;
+    result.customerName = who.matches[0].name;
+  } else {
+    result.customerChoices = who.matches.slice(0, 4).map(({ id, name }) => ({ id, name }));
   }
 
-  const matchedCustomer = findCustomer(heard, customers);
+  const rest = words.filter((word) => !who.used.has(word.text));
 
-  // Clean customer patterns out of product transcription text
-  let productText = heard;
-  if (matchedCustomer) {
-    const customerNameNorm = normalizeText(matchedCustomer.name);
-    const nameWords = customerNameNorm.split(" ");
-    nameWords.forEach((word) => {
-      if (word.length > 2) {
-        const regex = new RegExp(`\\b${word}\\b`, "gi");
-        productText = productText.replace(regex, "");
-      }
-    });
-    productText = productText
-      .replace(/\b(for|customer|bought|purchased|ordered)\b/gi, "")
-      .replace(/\s+/g, " ")
-      .trim();
-  }
-
-  // Support list separators like "and", "plus", "then", or commas
-  const segments = productText
-    .split(/\b(?:and|plus|then|,)\b/i)
-    .map((s) => s.trim())
-    .filter(Boolean);
-
-  const lines: ParsedVoiceLine[] = [];
-  const suggestions: VoiceSuggestion[] = [];
-  const clarifications: string[] = [];
-
-  for (const seg of segments) {
-    const { qty, cleanedProduct } = parseQuantityAndProduct(seg);
-    if (!cleanedProduct) continue;
-
-    // Rank matching candidates
-    const ranked = products
-      .map((product) => {
-        const score = scoreProductMatch(cleanedProduct, product);
-        return { product, score };
-      })
-      .filter((entry) => entry.score > 0)
-      .sort((a, b) => b.score - a.score);
-
-    if (ranked.length === 0) {
-      clarifications.push(seg);
+  for (const segment of toSegments(tokenize(rest))) {
+    const original = segment.raw.join(" ");
+    if (segment.words.length === 0) {
+      result.clarifications.push(original);
       continue;
     }
 
-    let best = ranked[0];
-    let confidence = best.score;
+    const spoken = segment.words.map(({ text: word }) =>
+      normalizePlural(COUNTER_WORDS[word] ?? word),
+    );
+    let ranked = products
+      .map((product) => ({ product, score: scoreProductMatch(spoken, product) }))
+      .filter((entry) => entry.score >= POSSIBLE_MATCH)
+      .sort((a, b) => b.score - a.score);
 
-    // Demote to suggestions if there are multiple candidates matching with equal high score
-    if (confidence >= 90 && ranked.length > 1 && ranked[1].score >= 90) {
-      confidence = 89;
+    // "atta 5 kg" means the 5kg pack if there is one, otherwise 5 kilos.
+    let qty = segment.count ?? 1;
+    if (segment.measure) {
+      const { value, unit } = segment.measure;
+      const size = `${value}${MEASURES[unit].short}`;
+      const inThatSize = ranked.filter(({ product }) =>
+        normalizeText(product.name).split(" ").includes(size),
+      );
+      if (inThatSize.length > 0) ranked = inThatSize;
+      else if (segment.count === null) qty = value * (MEASURES[unit].inKilos ?? 1 / value);
     }
 
-    if (confidence > 90) {
-      // Auto add
-      const existing = lines.find((line) => line.productId === best.product.id);
-      if (existing) {
-        existing.qty += qty;
-      } else {
-        lines.push({
-          productId: best.product.id,
-          productName: best.product.name,
+    if (ranked.length === 0) {
+      result.clarifications.push(segment.words.map((word) => word.raw).join(" "));
+      continue;
+    }
+
+    const clear = ranked.filter((entry) => entry.score >= CLEAR_MATCH);
+    const exact = ranked.filter((entry) => entry.score === 100);
+    const sure = exact.length === 1 ? exact[0] : clear.length === 1 ? clear[0] : null;
+    const whole = Number.isInteger(qty) && qty >= 1;
+
+    if (sure && whole) {
+      const existing = result.lines.find((line) => line.productId === sure.product.id);
+      if (existing) existing.qty += qty;
+      else {
+        result.lines.push({
+          productId: sure.product.id,
+          productName: sure.product.name,
           qty,
-          price: best.product.price,
+          price: sure.product.price,
         });
       }
-    } else if (confidence >= 60) {
-      // Suggestions list
-      suggestions.push({
-        originalSegment: seg,
-        qty,
-        candidates: ranked.slice(0, 3).map((entry) => ({
-          productId: entry.product.id,
-          productName: entry.product.name,
-          price: entry.product.price,
-          confidence: entry.score,
-        })),
-      });
-    } else {
-      // Under 60% confidence: Clarify
-      clarifications.push(seg);
+      continue;
     }
+
+    const billable = Math.max(1, Math.ceil(qty));
+    result.suggestions.push({
+      originalSegment: original,
+      qty: billable,
+      candidates: (sure ? [sure] : clear.length > 1 ? clear : ranked)
+        .slice(0, 4)
+        .map(({ product, score }) => ({
+          productId: product.id,
+          productName: product.name,
+          price: product.price,
+          confidence: score,
+        })),
+      ...(whole ? {} : { note: `Only whole packs can be billed, so this adds ${billable}.` }),
+    });
   }
 
-  return {
-    heard,
-    customerId: matchedCustomer?.id ?? null,
-    customerName: matchedCustomer?.name ?? null,
-    lines,
-    suggestions,
-    clarifications,
-    action: null,
-  };
+  return result;
 }
 
 export function formatVoiceParseSummary(parsed: ParsedVoiceInvoice) {

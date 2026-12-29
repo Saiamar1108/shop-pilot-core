@@ -2,14 +2,15 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Download, FileText, MessageCircle, Send } from "lucide-react";
 import { toast } from "sonner";
+import { PaymentQr } from "@/components/billing/PaymentQr";
 import type { BusinessProfile, Customer, Invoice } from "@/lib/api";
 import {
   downloadInvoicePDF,
   generateInvoiceWhatsAppMessage,
-  generatePaymentQRCode,
   generateReminderMessage,
   getInvoiceOutstanding,
   openWhatsApp,
+  paymentLinkFor,
   shareInvoicePDF,
 } from "@/lib/invoice";
 
@@ -114,13 +115,7 @@ export function InvoiceActions({
       toast.success("PDF downloaded. Attach it in WhatsApp before sending.");
     });
 
-  const qr = generatePaymentQRCode({
-    business,
-    amount: invoice.total || invoice.amount,
-    note: `Payment for invoice ${invoice.invoiceNumber || invoice.id}`,
-    transactionRef: invoice.invoiceNumber || invoice.id,
-    size: 240,
-  });
+  const paymentLink = paymentLinkFor(invoice, business);
 
   const buttonSize = compact ? "sm" : "sm";
   const buttonClass = compact ? "h-8 text-xs" : "";
@@ -192,14 +187,10 @@ export function InvoiceActions({
 
       {isUnpaid && (
         <div className="rounded-lg border p-4 bg-muted/30 text-center">
-          {qr.qrImageUrl ? (
+          {paymentLink ? (
             <div className="space-y-3">
               <p className="font-semibold text-foreground">Scan to pay</p>
-              <img
-                src={qr.qrImageUrl}
-                alt="UPI payment QR code"
-                className="mx-auto h-48 w-48 rounded-md border bg-white p-2"
-              />
+              <PaymentQr link={paymentLink} className="mx-auto h-48 w-48" />
               <p className="text-xs text-muted-foreground">UPI ID: {business.upiId}</p>
             </div>
           ) : (

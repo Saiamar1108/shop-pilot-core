@@ -21,7 +21,10 @@ after(() => api?.stop());
 test("a shop cannot update another shop's product", async () => {
   const product = await theirs.addProduct({ sku: "T-UPDATE", name: "Rice" });
 
-  const response = await mine.request("PUT", `/products/${product._id}`, { name: "Hacked", price: 1 });
+  const response = await mine.request("PUT", `/products/${product._id}`, {
+    name: "Hacked",
+    price: 1,
+  });
 
   assert.equal(response.status, 404);
   const unchanged = await theirs.findProduct(product._id);
@@ -86,14 +89,19 @@ test("an invoice cannot include another shop's product", async () => {
 
 test("payments only ever reach the shop's own invoice", async () => {
   // Every shop numbers its invoices from 0001, so both shops share this number.
-  const myInvoice = await mine.addInvoice(myCustomer, await mine.addProduct({ sku: "M-PAY", name: "Soap" }));
+  const myInvoice = await mine.addInvoice(
+    myCustomer,
+    await mine.addProduct({ sku: "M-PAY", name: "Soap" }),
+  );
   const theirInvoice = await theirs.addInvoice(
     theirCustomer,
     await theirs.addProduct({ sku: "T-PAY", name: "Soap" }),
   );
   assert.equal(myInvoice.invoiceNumber, theirInvoice.invoiceNumber);
 
-  const byId = await mine.request("PUT", `/invoices/${theirInvoice._id}/payment`, { status: "paid" });
+  const byId = await mine.request("PUT", `/invoices/${theirInvoice._id}/payment`, {
+    status: "paid",
+  });
   assert.equal(byId.status, 404);
   assert.equal((await theirs.findInvoice(theirInvoice._id)).status, "pending");
 
