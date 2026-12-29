@@ -1,16 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { motion, useReducedMotion } from "framer-motion";
-import { ChevronRight, CornerDownLeft, Loader2, Mic, Square } from "lucide-react";
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type FormEvent,
-} from "react";
+import { ChevronRight, Loader2 } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { BillLines, LINE_GAP } from "@/components/billing/BillLines";
+import { OrderBox } from "@/components/billing/OrderBox";
 import { PaymentPanel } from "@/components/billing/PaymentPanel";
 import { ProductList } from "@/components/billing/ProductList";
 import { DashboardLayout } from "@/components/DashboardLayout";
@@ -620,11 +613,6 @@ function BillingPage() {
   const paymentLink =
     invoice && business && step !== "paid" ? paymentLinkFor(invoice, business) : "";
 
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    take(typed);
-  };
-
   // What the words so far would add, shown while they are still being said or typed.
   const hearing = speech.listening ? speech.words : typed;
   const understood = useMemo(() => {
@@ -779,68 +767,19 @@ function BillingPage() {
 
         <div className="shrink-0 border-t border-border bg-background px-4 pb-3 pt-2.5 md:col-start-1 md:row-start-1 md:border-t-0 md:px-6 md:pb-1 md:pt-5">
           {/* While a customer is paying, small phones give this space to the QR code. */}
-          <form
-            onSubmit={submit}
-            className={cn("relative", finished && step !== "paid" && "max-md:hidden")}
-          >
-            <input
+          <div className={cn(finished && step !== "paid" && "max-md:hidden")}>
+            <OrderBox
               ref={slip}
               value={hearing}
-              readOnly={speech.listening}
-              onChange={(event) => setTyped(event.target.value)}
-              enterKeyHint="done"
-              autoComplete="off"
-              autoCapitalize="off"
-              aria-label="Say or type the order"
-              placeholder={
-                speech.listening
-                  ? "Listening…"
-                  : finished
-                    ? "Next customer’s order"
-                    : "Say or type the order"
-              }
-              className="h-12 w-full rounded-lg border border-input bg-card pl-3.5 pr-24 text-base transition-colors placeholder:text-muted-foreground focus-visible:border-foreground focus-visible:outline-1 focus-visible:outline-offset-0"
+              listening={speech.listening}
+              placeholder={finished ? "Next customer’s order" : undefined}
+              busy={step === "saving" || step === "paying"}
+              onType={setTyped}
+              onSubmit={() => take(typed)}
+              onListen={speech.start}
+              onStop={speech.stop}
             />
-            <div className="absolute inset-y-0 right-0.5 flex items-center">
-              {!speech.listening && typed.trim() && (
-                <button
-                  type="submit"
-                  aria-label="Add to the bill"
-                  className="grid h-11 w-11 place-items-center rounded-md text-muted-foreground transition-transform hover:text-foreground active:scale-90"
-                >
-                  <CornerDownLeft className="h-5 w-5" aria-hidden />
-                </button>
-              )}
-              {speech.listening && (
-                <span aria-hidden className="mr-2 flex h-5 items-center gap-[3px] text-key">
-                  {[0, 0.3, 0.12, 0.42, 0.2].map((delay, index) => (
-                    <span
-                      key={index}
-                      className="h-full w-[3px] rounded-full bg-current motion-safe:animate-[hearing_0.7s_ease-in-out_infinite]"
-                      style={{ animationDelay: `${delay}s` }}
-                    />
-                  ))}
-                </span>
-              )}
-              <button
-                type="button"
-                aria-label={speech.listening ? "Stop listening" : "Speak the order"}
-                aria-pressed={speech.listening}
-                disabled={step === "saving" || step === "paying"}
-                onClick={speech.listening ? speech.stop : speech.start}
-                className={cn(
-                  "grid h-11 w-11 place-items-center rounded-md transition-[background-color,color,transform] duration-100 active:scale-90",
-                  speech.listening ? "bg-key text-key-foreground" : "hover:bg-secondary",
-                )}
-              >
-                {speech.listening ? (
-                  <Square className="h-4 w-4" fill="currentColor" aria-hidden />
-                ) : (
-                  <Mic className="h-5 w-5" aria-hidden />
-                )}
-              </button>
-            </div>
-          </form>
+          </div>
 
           <p
             role="status"

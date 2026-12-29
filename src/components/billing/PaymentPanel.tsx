@@ -30,8 +30,9 @@ export function PaymentPanel({
   method: "UPI" | "Cash";
   onMethod: (method: "UPI" | "Cash") => void;
   link: string;
-  onWhatsApp: () => void;
-  onPdf: () => void;
+  /** Left out where there is nowhere to send a bill, such as the landing page. */
+  onWhatsApp?: () => void;
+  onPdf?: () => void;
 }) {
   return (
     <motion.div
@@ -76,14 +77,16 @@ export function PaymentPanel({
         </>
       )}
 
-      <div className="mt-5 grid grid-cols-2 gap-2">
-        <Button variant="outline" className="h-11" onClick={onWhatsApp}>
-          <MessageCircle aria-hidden /> WhatsApp
-        </Button>
-        <Button variant="outline" className="h-11" onClick={onPdf}>
-          <Download aria-hidden /> Save PDF
-        </Button>
-      </div>
+      {onWhatsApp && onPdf && (
+        <div className="mt-5 grid grid-cols-2 gap-2">
+          <Button variant="outline" className="h-11" onClick={onWhatsApp}>
+            <MessageCircle aria-hidden /> WhatsApp
+          </Button>
+          <Button variant="outline" className="h-11" onClick={onPdf}>
+            <Download aria-hidden /> Save PDF
+          </Button>
+        </div>
+      )}
 
       <section className="mt-6" aria-label="What was billed">
         <h3 className="flex justify-between text-[15px] font-semibold">

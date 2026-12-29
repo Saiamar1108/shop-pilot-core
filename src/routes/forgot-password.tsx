@@ -45,7 +45,8 @@ function ForgotPasswordPage() {
             <div className="mb-6">
               <h1 className="text-3xl font-semibold">Forgot Password</h1>
               <p className="mt-1 text-sm text-muted-foreground">
-                Enter your registered email address. We&apos;ll send you a secure password reset link.
+                Enter your registered email address. We&apos;ll send you a secure password reset
+                link.
               </p>
             </div>
 
@@ -67,15 +68,15 @@ function ForgotPasswordPage() {
                 </div>
               </div>
 
-              <Button type="submit" className="w-full" disabled={loading}>
+              <Button type="submit" className="h-11 w-full" disabled={loading}>
                 {loading ? (
                   <>
                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                     Sending Reset Link...
                   </>
                 ) : (
-                  "Send Reset Link"
-                 )}
+                  "Send reset link"
+                )}
               </Button>
 
               {devToken && (
@@ -93,25 +94,25 @@ function ForgotPasswordPage() {
               <div className="pt-2 text-center">
                 <Link
                   to="/login"
-                  className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
+                  className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
                 >
-                  <ArrowLeft className="h-3.5 w-3.5" /> Back to Login
+                  <ArrowLeft className="h-3.5 w-3.5" /> Back to sign in
                 </Link>
               </div>
             </form>
           </>
         ) : (
           <div className="space-y-6 py-4 text-center">
-            <div className="mx-auto h-12 w-12 rounded-full bg-accent-brand/10 text-accent-brand flex items-center justify-center animate-bounce">
+            <div className="mx-auto h-12 w-12 rounded-full bg-accent-brand/10 text-accent-brand flex items-center justify-center">
               <CheckCircle2 className="h-6 w-6" />
             </div>
-            
+
             <div className="space-y-2">
-              <h3 className="text-xl font-display font-bold text-foreground">
-                Check Your Email
-              </h3>
+              <h3 className="text-xl font-display font-bold text-foreground">Check your email</h3>
               <p className="text-sm text-muted-foreground leading-relaxed font-normal">
-                If an account exists for <span className="font-semibold text-foreground">{email}</span>, a secure password reset link has been sent.
+                If an account exists for{" "}
+                <span className="font-semibold text-foreground">{email}</span>, a secure password
+                reset link has been sent.
               </p>
             </div>
 
@@ -130,12 +131,12 @@ function ForgotPasswordPage() {
 
             <div className="pt-4 space-y-3">
               <Link to="/login">
-                <Button className="w-full">Go to Login</Button>
+                <Button className="w-full">Back to sign in</Button>
               </Link>
               <button
                 type="button"
                 onClick={() => setSuccess(false)}
-                className="text-xs text-muted-foreground hover:text-foreground hover:underline cursor-pointer"
+                className="min-h-11 text-sm text-muted-foreground hover:text-foreground hover:underline"
               >
                 Request another link
               </button>

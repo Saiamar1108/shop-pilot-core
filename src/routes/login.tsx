@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AuthLayout } from "@/components/auth/AuthLayout";
 import { AuthFormField } from "@/components/auth/AuthFormField";
 import { AuthSubmitButton } from "@/components/auth/AuthFormExtras";
@@ -12,12 +12,19 @@ import { toast } from "sonner";
 
 export const Route = createFileRoute("/login")({
   beforeLoad: () => redirectIfAuthenticated(),
+  // ?demo=true goes straight into the demo shop
+  validateSearch: (search: Record<string, unknown>): { demo?: boolean } =>
+    search.demo === true ? { demo: true } : {},
   head: () => ({ meta: [{ title: "Sign in — ShopPilot AI" }] }),
   component: LoginPage,
 });
 
+// The demo shop is public, and its details are meant to be shared.
+const DEMO = { email: "demo@shoppilot.ai", password: "Demo@123" };
+
 function LoginPage() {
   const navigate = useNavigate();
+  const { demo } = Route.useSearch();
   const { login } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -35,43 +42,49 @@ function LoginPage() {
     return next;
   }, [email, password, touched]);
 
-  const handleUseDemo = () => {
-    setEmail("demo@shoppilot.ai");
-    setPassword("Demo@123");
-    setTouched({ email: false, password: false });
-  };
+  const signIn = useCallback(
+    async (details: { email: string; password: string }, remember: boolean) => {
+      setLoading(true);
+      try {
+        await login(details.email, details.password, remember); // opens the first page itself
+      } catch (error) {
+        const message =
+          error instanceof Error ? error.message : "You are not signed in. Try again.";
+        if (/no account found/i.test(message)) {
+          toast.error("There is no shop with that email.", {
+            action: {
+              label: "Create one",
+              onClick: () => void navigate({ to: "/register" }),
+            },
+          });
+        } else {
+          toast.error(message);
+        }
+      } finally {
+        setLoading(false);
+      }
+    },
+    [login, navigate],
+  );
 
-  const handleSubmit = async (event: React.FormEvent) => {
+  const started = useRef(false);
+  useEffect(() => {
+    if (!demo || started.current) return;
+    started.current = true;
+    void signIn(DEMO, false);
+  }, [demo, signIn]);
+
+  const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
     setTouched({ email: true, password: true });
-
     if (!email.trim() || !password || errors.email) return;
-
-    try {
-      setLoading(true);
-      await login(email.trim(), password, rememberMe);
-      void navigate({ to: "/dashboard" });
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "Login failed";
-      if (message === "No account found. Create an account to continue.") {
-        toast.error(message, {
-          action: {
-            label: "Create Account",
-            onClick: () => void navigate({ to: "/register" }),
-          },
-        });
-      } else {
-        toast.error(message);
-      }
-    } finally {
-      setLoading(false);
-    }
+    void signIn({ email: email.trim(), password }, rememberMe);
   };
 
   return (
     <AuthLayout
       title="Billing, stock and dues in one place"
-      subtitle="Sign in to open today's day book."
+      subtitle="Sign in to see how today is going."
     >
       <div>
         <div className="mb-6">
@@ -109,17 +122,21 @@ function LoginPage() {
             <div className="flex items-center gap-2">
               <Checkbox
                 id="rememberMe"
+                className="relative h-5 w-5 after:absolute after:-inset-3"
                 checked={rememberMe}
                 onCheckedChange={(checked) => setRememberMe(checked === true)}
                 disabled={loading}
               />
-              <Label htmlFor="rememberMe" className="text-sm font-normal text-muted-foreground">
+              <Label
+                htmlFor="rememberMe"
+                className="flex min-h-11 items-center text-sm font-normal text-muted-foreground"
+              >
                 Remember me for 30 days
               </Label>
             </div>
             <Link
               to="/forgot-password"
-              className="text-sm font-medium text-primary hover:text-primary/80"
+              className="inline-flex min-h-11 items-center font-medium text-primary hover:text-primary/80 text-sm"
             >
               Forgot password?
             </Link>
@@ -129,7 +146,10 @@ function LoginPage() {
 
           <p className="pt-1 text-center text-sm text-muted-foreground">
             New to ShopPilot?{" "}
-            <Link to="/register" className="font-medium text-primary hover:text-primary/80">
+            <Link
+              to="/register"
+              className="inline-flex min-h-11 items-center font-medium text-primary hover:text-primary/80"
+            >
               Create an account
             </Link>
           </p>
@@ -138,15 +158,16 @@ function LoginPage() {
         <div className="mt-8 border-t border-border pt-6">
           <h2 className="text-lg font-semibold">Just looking?</h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            Fill in the demo shop's details, then sign in to explore it with sample data.
+            The demo shop has sample customers, bills and stock. Change anything you like.
           </p>
           <Button
             type="button"
             variant="outline"
             className="mt-3 h-11 w-full"
-            onClick={handleUseDemo}
+            disabled={loading}
+            onClick={() => void signIn(DEMO, false)}
           >
-            Use the demo shop
+            Open the demo shop
           </Button>
         </div>
       </div>

@@ -7,7 +7,6 @@ import { redirectIfAuthenticated } from "@/lib/auth-guard";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
 
-
 export const Route = createFileRoute("/register")({
   beforeLoad: () => redirectIfAuthenticated(),
   head: () => ({ meta: [{ title: "Create account — ShopPilot AI" }] }),
@@ -68,8 +67,8 @@ function RegisterPage() {
 
   return (
     <AuthLayout
-      title="Your shop's bill book and ledger, kept for you"
-      subtitle="Create an account, add your products, and make your first invoice."
+      title="Your shop, ready in a minute"
+      subtitle="Add a few products and make your first bill."
     >
       <div>
         <div className="mb-6">
@@ -129,14 +128,15 @@ function RegisterPage() {
 
           <p className="pt-1 text-center text-sm text-muted-foreground">
             Already have an account?{" "}
-            <Link to="/login" className="font-medium text-primary hover:text-primary/80">
+            <Link
+              to="/login"
+              className="inline-flex min-h-11 items-center font-medium text-primary hover:text-primary/80"
+            >
               Sign in
             </Link>
           </p>
         </form>
       </div>
-
-
     </AuthLayout>
   );
 }

@@ -33,7 +33,9 @@ export async function registerAccount(payload: {
     setAccessToken(response.data.data.accessToken);
     return response.data.data;
   } catch (error) {
-    throw new Error(apiErrorMessage(error, "Registration failed"));
+    throw new Error(
+      apiErrorMessage(error, "Your shop was not created. Check the connection and try again."),
+    );
   }
 }
 
@@ -48,7 +50,9 @@ export async function loginAccount(payload: {
     setAccessToken(response.data.data.accessToken);
     return response.data.data;
   } catch (error) {
-    throw new Error(apiErrorMessage(error, "Login failed"));
+    throw new Error(
+      apiErrorMessage(error, "You are not signed in. Check the connection and try again."),
+    );
   }
 }
 

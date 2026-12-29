@@ -17,15 +17,7 @@ export async function requireAuth() {
   }
 
   if (!token) {
-    throw redirect({
-      to: "/login",
-      search: {
-        redirect:
-          typeof window !== "undefined"
-            ? window.location.pathname
-            : "/dashboard",
-      },
-    });
+    throw redirect({ to: "/login" });
   }
 }
 

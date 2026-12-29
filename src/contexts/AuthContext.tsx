@@ -90,22 +90,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(null);
       setShop(null);
     }
-  }, []);
+  }, [setSignedIn]);
 
   useEffect(() => {
     void restoreSession().finally(() => setLoading(false));
   }, [restoreSession]);
 
-  const login = useCallback(async (email: string, password: string, rememberMe = false) => {
-    const session = await loginAccount({ email, password, rememberMe });
-    setSignedIn(session.user);
-    setShop(session.shop);
-    if (session.shop?.currency) {
-      localStorage.setItem("sp_currency", session.shop.currency);
-    }
-    const startPage = localStorage.getItem("sp_start_page") || "/dashboard";
-    void navigate({ to: startPage as any });
-  }, []);
+  const login = useCallback(
+    async (email: string, password: string, rememberMe = false) => {
+      const session = await loginAccount({ email, password, rememberMe });
+      setSignedIn(session.user);
+      setShop(session.shop);
+      if (session.shop?.currency) {
+        localStorage.setItem("sp_currency", session.shop.currency);
+      }
+      const startPage = localStorage.getItem("sp_start_page") || "/dashboard";
+      void navigate({ to: startPage as any });
+    },
+    [navigate, setSignedIn],
+  );
 
   const register = useCallback(
     async (payload: {
@@ -124,7 +127,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const startPage = localStorage.getItem("sp_start_page") || "/dashboard";
       void navigate({ to: startPage as any });
     },
-    [],
+    [navigate, setSignedIn],
   );
 
   const logout = useCallback(async () => {

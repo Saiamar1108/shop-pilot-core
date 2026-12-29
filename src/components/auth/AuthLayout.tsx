@@ -60,7 +60,7 @@ export function AuthLayout({ children, title, subtitle }: AuthLayoutProps) {
 
 function Brand() {
   return (
-    <Link to="/" className="flex w-fit items-center gap-2.5">
+    <Link to="/" className="flex min-h-11 w-fit items-center gap-2.5">
       <span className="grid h-8 w-8 place-items-center rounded-md bg-primary text-primary-foreground">
         <Zap className="h-4 w-4" fill="currentColor" aria-hidden />
       </span>
