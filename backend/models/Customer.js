@@ -3,7 +3,7 @@ const mongoose = require("mongoose");
 const customerSchema = new mongoose.Schema(
   {
     name: { type: String, required: true, trim: true },
-    email: { type: String, required: true, trim: true },
+    email: { type: String, trim: true, default: "" },
     phone: { type: String, trim: true, default: "" },
     address: { type: String, trim: true, default: "" },
     gstNumber: { type: String, trim: true, default: "" },
@@ -33,8 +33,11 @@ const customerSchema = new mongoose.Schema(
   { timestamps: true },
 );
 
-// Compound index for unique email per shop
-customerSchema.index({ email: 1, shopId: 1 }, { unique: true });
+// An email belongs to one customer per shop. Many customers have none.
+customerSchema.index(
+  { email: 1, shopId: 1 },
+  { unique: true, name: "email_per_shop", partialFilterExpression: { email: { $gt: "" } } },
+);
 
 // List/filter performance
 customerSchema.index({ shopId: 1, createdAt: -1 });

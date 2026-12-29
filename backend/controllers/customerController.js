@@ -21,12 +21,6 @@ function sanitizeCustomerPayload(body) {
     throw error;
   }
 
-  if (!payload.email) {
-    const error = new Error("Email is required");
-    error.statusCode = 400;
-    throw error;
-  }
-
   if (!PHONE_REGEX.test(payload.phone)) {
     const error = new Error("Phone number must be a valid 10-digit Indian mobile number");
     error.statusCode = 400;

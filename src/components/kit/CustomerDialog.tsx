@@ -94,29 +94,30 @@ export function CustomerDialog({
               required
             />
           </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="customer-email">Email</Label>
-            <Input
-              id="customer-email"
-              className="h-11"
-              type="email"
-              value={form.email}
-              onChange={(event) => set("email", event.target.value)}
-              required
-            />
-          </div>
           <details
             className="group"
-            open={Boolean(customer?.address || customer?.gstNumber || customer?.notes)}
+            open={Boolean(
+              customer?.email || customer?.address || customer?.gstNumber || customer?.notes,
+            )}
           >
             <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1 text-sm font-medium [&::-webkit-details-marker]:hidden">
-              Address, GST number and notes
+              Email, address, GST number and notes
               <ChevronDown
                 className="h-4 w-4 transition-transform group-open:rotate-180"
                 aria-hidden
               />
             </summary>
             <div className="space-y-4 pt-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="customer-email">Email</Label>
+                <Input
+                  id="customer-email"
+                  className="h-11"
+                  type="email"
+                  value={form.email}
+                  onChange={(event) => set("email", event.target.value)}
+                />
+              </div>
               <div className="space-y-1.5">
                 <Label htmlFor="customer-address">Address</Label>
                 <Textarea

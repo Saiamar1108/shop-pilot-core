@@ -16,9 +16,11 @@ function getFreePort() {
   });
 }
 
-// Runs the real server.js against a throwaway MongoDB.
-async function startApi() {
+// Runs the real server.js against a throwaway MongoDB. `prepare` can fill the
+// database first, to stand in for one that an older version left behind.
+async function startApi({ prepare } = {}) {
   const mongo = await MongoMemoryServer.create();
+  await prepare?.(mongo.getUri("shoppilot-test"));
   const port = await getFreePort();
   const baseUrl = `http://127.0.0.1:${port}`;
   let output = "";

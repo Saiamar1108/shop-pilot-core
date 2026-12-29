@@ -1,6 +1,7 @@
 const env = require("./env");
 const mongoose = require("mongoose");
 const { startLocalMongod } = require("../utils/localMongod");
+const { allowCustomersWithoutEmail } = require("../utils/customerEmailIndex");
 
 mongoose.connection.on("disconnected", () => {
   console.warn("MongoDB disconnected. Mongoose will attempt to reconnect.");
@@ -27,6 +28,7 @@ async function connectDB() {
     serverSelectionTimeoutMS: 10000,
     socketTimeoutMS: 45000,
   });
+  await allowCustomersWithoutEmail();
   console.log(`MongoDB connected successfully: ${conn.connection.host}/${conn.connection.name}`);
 }
 
