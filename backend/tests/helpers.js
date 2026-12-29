@@ -32,6 +32,9 @@ async function startApi() {
       MONGODB_URI: mongo.getUri("shoppilot-test"),
       JWT_ACCESS_SECRET: "test-access-secret",
       JWT_REFRESH_SECRET: "test-refresh-secret",
+      TAX_RATE: "",
+      DEMO_PHONE: "",
+      DEMO_UPI_ID: "",
     },
   });
   server.stdout.on("data", (chunk) => (output += chunk));
@@ -112,7 +115,14 @@ async function startApi() {
     };
   }
 
-  return { createShop, stop };
+  // Returns a request function that acts as an existing account.
+  async function login(email, password) {
+    const response = await request("POST", "/auth/login", { ip: "10.0.2.1", body: { email, password } });
+    if (response.status !== 200) throw new Error(JSON.stringify(response));
+    return (method, url, body) => request(method, url, { token: response.body.data.accessToken, body });
+  }
+
+  return { createShop, login, stop };
 }
 
 module.exports = { backendDir, startApi };

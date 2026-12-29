@@ -36,6 +36,8 @@ const reminderSentSchema = new mongoose.Schema(
 const invoiceSchema = new mongoose.Schema(
   {
     invoiceNumber: { type: String, required: true, trim: true },
+    // Chosen by the app for each new bill, so sending it twice cannot bill twice.
+    requestId: { type: String, trim: true, maxlength: 100 },
     customer: { type: mongoose.Schema.Types.ObjectId, ref: "Customer", required: true },
     customerName: { type: String, required: true },
     lineItems: { type: [lineItemSchema], required: true, validate: [(v) => v.length > 0, "At least one line item is required"] },
@@ -64,6 +66,11 @@ const invoiceSchema = new mongoose.Schema(
 
 // Compound index for unique invoice number per shop
 invoiceSchema.index({ invoiceNumber: 1, shopId: 1 }, { unique: true });
+
+invoiceSchema.index(
+  { shopId: 1, requestId: 1 },
+  { unique: true, partialFilterExpression: { requestId: { $type: "string" } } },
+);
 
 invoiceSchema.index({ shopId: 1, createdAt: -1 });
 invoiceSchema.index({ shopId: 1, status: 1 });

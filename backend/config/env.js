@@ -32,7 +32,10 @@ const env = {
   corsOrigin: process.env.CORS_ORIGIN
     ? process.env.CORS_ORIGIN.split(",").map((o) => o.trim())
     : ["http://localhost:5173", "http://localhost:5174", "http://localhost:3000"],
-  taxRate: parseFloat(process.env.TAX_RATE) || 0.08,
+  // Packaged goods sell at MRP, which already includes GST, so nothing is added.
+  taxRate: parseFloat(process.env.TAX_RATE) || 0,
+  demoPhone: process.env.DEMO_PHONE || "",
+  demoUpiId: process.env.DEMO_UPI_ID || "",
   lowStockThreshold: parseInt(process.env.LOW_STOCK_THRESHOLD, 10) || 10,
   jwtAccessSecret: process.env.JWT_ACCESS_SECRET || "dev-access-secret-change-me",
   jwtRefreshSecret: process.env.JWT_REFRESH_SECRET || "dev-refresh-secret-change-me",

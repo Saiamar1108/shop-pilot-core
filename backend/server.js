@@ -24,6 +24,7 @@ const notificationRoutes = require("./routes/notificationRoutes");
 const inventoryIntelligenceRoutes = require("./routes/inventoryIntelligenceRoutes");
 const supplierRoutes = require("./routes/supplierRoutes");
 const purchaseOrderRoutes = require("./routes/purchaseOrderRoutes");
+const demoRoutes = require("./routes/demoRoutes");
 
 const app = express();
 
@@ -105,6 +106,7 @@ app.use("/notifications", notificationRoutes);
 app.use("/inventory-intelligence", inventoryIntelligenceRoutes);
 app.use("/suppliers", supplierRoutes);
 app.use("/purchase-orders", purchaseOrderRoutes);
+app.use("/demo", demoRoutes);
 
 // error handlers
 app.use(notFound);

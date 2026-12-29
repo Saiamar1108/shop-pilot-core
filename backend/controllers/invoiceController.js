@@ -62,8 +62,79 @@ exports.getInvoiceSummary = asyncHandler(async (req, res) => {
   });
 });
 
+const POPULATED_CUSTOMER_FIELDS = "name email phone address gstNumber";
+const MAX_NUMBER_ATTEMPTS = 10;
+
+async function releaseStock(lineItems, shopId) {
+  for (const item of lineItems) {
+    await Product.updateOne(
+      { _id: item.product, shopId },
+      { $inc: { stock: item.quantity, sold: -item.quantity } },
+    );
+  }
+}
+
+// Takes stock only if enough is left at that instant, so two counters selling the
+// last pack together cannot both succeed.
+async function reserveStock(lineItems, shopId) {
+  const reserved = [];
+
+  for (const item of lineItems) {
+    const result = await Product.updateOne(
+      { _id: item.product, shopId, stock: { $gte: item.quantity } },
+      { $inc: { stock: -item.quantity, sold: item.quantity } },
+    );
+
+    if (result.modifiedCount === 0) {
+      await releaseStock(reserved, shopId);
+      const product = await Product.findOne({ _id: item.product, shopId }).select("stock").lean();
+      const available = Number(product?.stock ?? 0);
+      const error = new Error(`Only ${available} units available for ${item.productName}`);
+      error.statusCode = 400;
+      error.code = "INSUFFICIENT_STOCK";
+      error.details = {
+        requested: item.quantity,
+        available,
+        productId: String(item.product),
+        productName: item.productName,
+      };
+      throw error;
+    }
+
+    reserved.push(item);
+  }
+}
+
+// Two bills made together can pick the same next number; the later one tries again.
+async function insertWithNextNumber(fields, shopId) {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await Invoice.create({ ...fields, invoiceNumber: await generateInvoiceNumber(shopId) });
+    } catch (err) {
+      const numberTaken = err.code === 11000 && err.keyPattern?.invoiceNumber;
+      if (!numberTaken || attempt === MAX_NUMBER_ATTEMPTS) throw err;
+      await new Promise((resolve) => setTimeout(resolve, Math.random() * 20 * attempt));
+    }
+  }
+}
+
 exports.createInvoice = asyncHandler(async (req, res) => {
   const { customer: customerId, lineItems: rawItems, status, taxRate } = req.body;
+  const requestId =
+    typeof req.body.requestId === "string" ? req.body.requestId.trim().slice(0, 100) : "";
+
+  const findEarlierBill = () =>
+    requestId
+      ? Invoice.findOne({ shopId: req.shopId, requestId }).populate(
+          "customer",
+          POPULATED_CUSTOMER_FIELDS,
+        )
+      : null;
+
+  const earlierBill = await findEarlierBill();
+  if (earlierBill) {
+    return res.json({ success: true, data: earlierBill });
+  }
 
   if (!customerId || !rawItems?.length) {
     res.status(400);
@@ -82,48 +153,57 @@ exports.createInvoice = asyncHandler(async (req, res) => {
   const rate = numberOrZero(taxRate ?? env.taxRate);
   const { subtotal, tax, total } = calculateInvoiceTotals(lineItems, rate);
 
-  const invoiceNumber = await generateInvoiceNumber(req.shopId);
+  await reserveStock(lineItems, req.shopId);
 
-  const invoice = await Invoice.create({
-    invoiceNumber,
-    customer: customer._id,
-    customerName: customer.name,
-    lineItems,
-    subtotal,
-    taxRate: rate,
-    tax,
-    total,
-    paidAmount: status === "paid" ? total : 0,
-    pendingAmount: status === "paid" ? 0 : total,
-    paidAt: status === "paid" ? new Date() : null,
-    status: status || "pending",
-    dueDate: req.body.dueDate
-      ? new Date(req.body.dueDate)
-      : new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
-    shopId: req.shopId,
-  });
+  let invoice;
+  try {
+    invoice = await insertWithNextNumber(
+      {
+        ...(requestId ? { requestId } : {}),
+        customer: customer._id,
+        customerName: customer.name,
+        lineItems,
+        subtotal,
+        taxRate: rate,
+        tax,
+        total,
+        paidAmount: status === "paid" ? total : 0,
+        pendingAmount: status === "paid" ? 0 : total,
+        paidAt: status === "paid" ? new Date() : null,
+        status: status || "pending",
+        dueDate: req.body.dueDate
+          ? new Date(req.body.dueDate)
+          : new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+        shopId: req.shopId,
+      },
+      req.shopId,
+    );
+  } catch (err) {
+    await releaseStock(lineItems, req.shopId);
+    // The same bill arrived twice at once and the other copy was saved first.
+    if (err.code === 11000 && err.keyPattern?.requestId) {
+      return res.json({ success: true, data: await findEarlierBill() });
+    }
+    throw err;
+  }
 
-  const bulkOps = lineItems.map((item) => ({
-    updateOne: {
-      filter: { _id: item.product, shopId: req.shopId },
-      update: {
-        $inc: {
-          stock: -item.quantity,
-          sold: item.quantity,
-        },
-        $push: {
-          stockMovements: {
-            type: "sold",
-            quantity: -item.quantity,
-            note: `Sold on invoice ${invoice.invoiceNumber}`,
-            createdAt: new Date(),
+  await Product.bulkWrite(
+    lineItems.map((item) => ({
+      updateOne: {
+        filter: { _id: item.product, shopId: req.shopId },
+        update: {
+          $push: {
+            stockMovements: {
+              type: "sold",
+              quantity: -item.quantity,
+              note: `Sold on invoice ${invoice.invoiceNumber}`,
+              createdAt: new Date(),
+            },
           },
         },
       },
-    },
-  }));
-
-  await Product.bulkWrite(bulkOps);
+    })),
+  );
 
   const updatedProductIds = lineItems.map((item) => item.product);
   const updatedProducts = await Product.find({

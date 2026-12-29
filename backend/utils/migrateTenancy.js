@@ -65,7 +65,7 @@ async function ensureDefaultShop() {
       address: "Vijayawada, Andhra Pradesh",
       isDefault: true,
       settings: {
-        taxRate: 0.08,
+        taxRate: 0,
         lowStockThreshold: 10,
       },
     });
@@ -123,7 +123,7 @@ async function createShopForUser({ name, businessType, phone, address, ownerId }
     phone: phone || "",
     address: address || "",
     settings: {
-      taxRate: 0.08,
+      taxRate: 0,
       lowStockThreshold: 10,
     },
   });

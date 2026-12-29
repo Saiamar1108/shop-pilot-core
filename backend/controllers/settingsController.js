@@ -83,7 +83,7 @@ exports.getSettings = asyncHandler(async (req, res) => {
         businessContext: "",
         enableVoice: false,
       },
-      taxRate: shop.settings?.taxRate ?? 0.08,
+      taxRate: shop.settings?.taxRate ?? 0,
       lowStockThreshold: shop.settings?.lowStockThreshold ?? 10,
       message: "Use /auth/change-password to update your password.",
     },

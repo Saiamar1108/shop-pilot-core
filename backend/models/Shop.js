@@ -118,7 +118,7 @@ const shopSchema = new mongoose.Schema(
     settings: {
       taxRate: {
         type: Number,
-        default: 0.08,
+        default: 0,
       },
       lowStockThreshold: {
         type: Number,
