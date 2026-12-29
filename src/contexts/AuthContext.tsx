@@ -55,6 +55,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [shop, setShop] = useState<AuthShop | null>(null);
   const [loading, setLoading] = useState(true);
 
+  const setSignedIn = useCallback((next: AuthUser) => {
+    const known = withLock(next);
+    rememberLock(known);
+    setUser(known);
+  }, []);
+
   const restoreSession = useCallback(async () => {
     try {
       let token = getAccessToken();
@@ -73,7 +79,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       if (!token) return;
       const session = await fetchCurrentSession();
-      setUser(withLock(session.user));
+      setSignedIn(session.user);
       setShop(session.shop);
       if (session.shop?.currency) {
         localStorage.setItem("sp_currency", session.shop.currency);
@@ -92,7 +98,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback(async (email: string, password: string, rememberMe = false) => {
     const session = await loginAccount({ email, password, rememberMe });
-    setUser(withLock(session.user));
+    setSignedIn(session.user);
     setShop(session.shop);
     if (session.shop?.currency) {
       localStorage.setItem("sp_currency", session.shop.currency);
@@ -110,7 +116,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       rememberMe?: boolean;
     }) => {
       const session = await registerAccount(payload);
-      setUser(withLock(session.user));
+      setSignedIn(session.user);
       setShop(session.shop);
       if (session.shop?.currency) {
         localStorage.setItem("sp_currency", session.shop.currency);

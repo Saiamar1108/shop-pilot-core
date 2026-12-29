@@ -13,6 +13,47 @@ async function comparePin(candidatePin, hash) {
   return bcrypt.compare(candidatePin, hash);
 }
 
+const PIN_TRIES = 5;
+const PIN_WAIT_MS = 30 * 1000;
+
+function refuse(res, status, message) {
+  res.status(status);
+  throw new Error(message);
+}
+
+/**
+ * Checks a PIN, and is the only place that does, so every way in shares one limit.
+ * The try is counted before the PIN is compared: guesses sent all at once would
+ * otherwise each see a count from before the others.
+ */
+async function requirePin(res, user, pin) {
+  const now = new Date();
+  const counted = await User.findOneAndUpdate(
+    { _id: user._id, $or: [{ pinLockUntil: null }, { pinLockUntil: { $lte: now } }] },
+    { $inc: { failedPinAttempts: 1 } },
+    { new: true },
+  );
+  if (!counted) {
+    const { pinLockUntil } = await User.findById(user._id);
+    const seconds = Math.max(1, Math.ceil((pinLockUntil - now) / 1000));
+    refuse(res, 429, `Too many incorrect attempts. Try again in ${seconds} seconds.`);
+  }
+
+  const tries = counted.failedPinAttempts;
+  if (tries <= PIN_TRIES && (await comparePin(String(pin), user.pinHash))) {
+    await User.updateOne({ _id: user._id }, { failedPinAttempts: 0, pinLockUntil: null });
+    return;
+  }
+  if (tries < PIN_TRIES) {
+    refuse(res, 401, `Incorrect PIN. ${PIN_TRIES - tries} attempts remaining.`);
+  }
+  await User.updateOne(
+    { _id: user._id },
+    { failedPinAttempts: 0, pinLockUntil: new Date(Date.now() + PIN_WAIT_MS) },
+  );
+  refuse(res, 429, "Too many incorrect attempts. PIN entry disabled for 30 seconds.");
+}
+
 // 🔒 POST /auth/lock/setup -> Enable lock and set/change PIN
 exports.setupPin = asyncHandler(async (req, res) => {
   const { pin, confirmPin, oldPin } = req.body;
@@ -29,11 +70,7 @@ exports.setupPin = asyncHandler(async (req, res) => {
       res.status(400);
       throw new Error("Old PIN is required to change PIN");
     }
-    const isOldValid = await comparePin(oldPin, user.pinHash);
-    if (!isOldValid) {
-      res.status(401);
-      throw new Error("Incorrect old PIN");
-    }
+    await requirePin(res, user, oldPin);
   }
 
   // Validate PIN rules
@@ -84,11 +121,7 @@ exports.removePin = asyncHandler(async (req, res) => {
     throw new Error("PIN is required to remove lock");
   }
 
-  const isValid = await comparePin(pin, user.pinHash);
-  if (!isValid) {
-    res.status(401);
-    throw new Error("Incorrect PIN");
-  }
+  await requirePin(res, user, pin);
 
   // Remove PIN config
   user.pinHash = null;
@@ -122,42 +155,12 @@ exports.verifyPin = asyncHandler(async (req, res) => {
     throw new Error("ShopPilot Lock is not enabled");
   }
 
-  // Brute-force check
-  if (user.pinLockUntil && user.pinLockUntil > Date.now()) {
-    const secondsLeft = Math.ceil((user.pinLockUntil - Date.now()) / 1000);
-    res.status(429);
-    throw new Error(`Too many incorrect attempts. Try again in ${secondsLeft} seconds.`);
-  }
-
   if (!pin) {
     res.status(400);
     throw new Error("PIN is required");
   }
 
-  const isValid = await comparePin(pin, user.pinHash);
-
-  if (!isValid) {
-    user.failedPinAttempts = (user.failedPinAttempts || 0) + 1;
-    if (user.failedPinAttempts >= 5) {
-      user.pinLockUntil = new Date(Date.now() + 30 * 1000); // Lock for 30s
-      user.failedPinAttempts = 0; // reset counter after locking
-    }
-    await user.save();
-    
-    if (user.pinLockUntil) {
-      res.status(429);
-      throw new Error("Too many incorrect attempts. PIN entry disabled for 30 seconds.");
-    } else {
-      const remaining = 5 - user.failedPinAttempts;
-      res.status(401);
-      throw new Error(`Incorrect PIN. ${remaining} attempts remaining.`);
-    }
-  }
-
-  // Clear attempts on success
-  user.failedPinAttempts = 0;
-  user.pinLockUntil = null;
-  await user.save();
+  await requirePin(res, user, pin);
 
   res.json({
     success: true,
@@ -179,6 +182,10 @@ exports.updateLockSettings = asyncHandler(async (req, res) => {
     if (dashboardLockEnabled && !user.pinHash) {
       res.status(400);
       throw new Error("Must set up a PIN before enabling ShopPilot Lock");
+    }
+    if (!dashboardLockEnabled && user.dashboardLockEnabled) {
+      res.status(400);
+      throw new Error("Enter your PIN to turn the lock off");
     }
     user.dashboardLockEnabled = dashboardLockEnabled;
   }

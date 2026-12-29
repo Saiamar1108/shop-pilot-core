@@ -1,7 +1,7 @@
 import type { AuthUser } from "@/lib/auth-store";
 
-// The server leaves the lock out when it says who is signed in, so without this a
-// refresh would open a locked shop. The PIN itself is only ever checked by the server.
+// Remembered here so that a locked shop never flashes on screen while the server is asked,
+// and stays locked if it cannot be. The PIN itself is only ever checked by the server.
 const KEY = "sp_lock";
 type Kept = { userId: string; autoLockTimeout?: string };
 

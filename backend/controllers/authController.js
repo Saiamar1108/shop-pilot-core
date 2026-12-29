@@ -34,6 +34,8 @@ function sanitizeUser(user) {
     timezone: user.timezone || "Asia/Kolkata",
     language: user.language || "en",
     imageDataUrl: user.imageDataUrl || "",
+    dashboardLockEnabled: Boolean(user.dashboardLockEnabled),
+    autoLockTimeout: user.autoLockTimeout || "never",
   };
 }
 
