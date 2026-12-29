@@ -62,6 +62,14 @@ export function paymentsOn(invoices: Invoice[], day: Date): Payment[] {
     .sort((a, b) => b.at.localeCompare(a.at));
 }
 
+/** Money received on each of the last `count` days, oldest first, today last. */
+export function lastDays(invoices: Invoice[], now: Date, count: number) {
+  return Array.from({ length: count }, (_, index) => {
+    const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (count - 1 - index));
+    return { date, amount: sum(paymentsOn(invoices, date)) };
+  });
+}
+
 export function whoOwes(invoices: Invoice[], now: Date): Debt[] {
   const debts = new Map<string, Debt>();
   for (const invoice of invoices) {

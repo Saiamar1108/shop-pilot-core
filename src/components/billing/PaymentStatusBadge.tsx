@@ -14,7 +14,10 @@ export function PaymentStatusBadge({ status }: { status: Invoice["status"] }) {
 
   return (
     <span
-      className={cn("inline-flex shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium", styles[status])}
+      className={cn(
+        "inline-flex shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium",
+        styles[status],
+      )}
     >
       {label}
     </span>

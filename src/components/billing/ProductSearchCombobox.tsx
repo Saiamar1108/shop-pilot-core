@@ -76,7 +76,9 @@ export function ProductSearchCombobox({
           />
           <CommandList>
             {loading ? (
-              <div className="py-6 text-center text-sm text-muted-foreground">Loading products...</div>
+              <div className="py-6 text-center text-sm text-muted-foreground">
+                Loading products...
+              </div>
             ) : (
               <CommandEmpty>No product found.</CommandEmpty>
             )}

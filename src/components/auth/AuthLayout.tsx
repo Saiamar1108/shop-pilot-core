@@ -21,12 +21,15 @@ export function AuthLayout({ children, title, subtitle }: AuthLayoutProps) {
       <aside className="hidden border-r border-border bg-secondary p-10 lg:flex lg:flex-col xl:p-14">
         <Brand />
         <div className="my-auto max-w-md py-10">
-          <h2 className="text-4xl font-semibold leading-[1.15]">{title}</h2>
+          <h2 className="text-3xl font-semibold leading-[1.2]">{title}</h2>
           <p className="mt-3 text-lg text-muted-foreground">{subtitle}</p>
 
-          <div className="cash-memo mr-2 mt-10 px-5 pb-5 pt-7" aria-hidden>
+          <div
+            className="mt-10 rounded-xl border border-border bg-card p-5 shadow-[0_16px_40px_-24px_rgb(0_0_0/0.3)]"
+            aria-hidden
+          >
             <div className="text-lg font-semibold">Your shop</div>
-            <ul className="mt-3 divide-y divide-border border-y border-foreground/70">
+            <ul className="mt-3 divide-y divide-border border-y border-border">
               {sampleItems.map((item) => (
                 <li key={item.name} className="flex justify-between gap-3 py-2">
                   <span>
@@ -39,7 +42,7 @@ export function AuthLayout({ children, title, subtitle }: AuthLayoutProps) {
             </ul>
             <div className="mt-3 flex items-baseline justify-between">
               <span className="font-medium">To pay</span>
-              <span className="figure text-3xl">₹{sampleTotal}</span>
+              <span className="figure text-2xl">₹{sampleTotal}</span>
             </div>
           </div>
         </div>

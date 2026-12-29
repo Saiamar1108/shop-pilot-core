@@ -12,9 +12,8 @@ import { useEffect, type ReactNode, lazy, Suspense } from "react";
 
 const OnboardingFlow = lazy(() => import("@/components/onboarding/OnboardingFlow"));
 
-import plex500 from "../assets/fonts/plex-condensed-latin-500.woff2?url";
-import plex700 from "../assets/fonts/plex-condensed-latin-700.woff2?url";
-import plexRupee700 from "../assets/fonts/plex-condensed-latin-ext-700.woff2?url";
+import plexSans from "../assets/fonts/plex-sans-latin.woff2?url";
+import plexRupee from "../assets/fonts/plex-sans-latin-ext.woff2?url";
 import appCss from "../styles.css?url";
 import { reportShopPilotError } from "../lib/error-reporting";
 import { Toaster } from "sonner";
@@ -97,8 +96,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { property: "og:type", content: "website" },
     ],
     links: [
-      // the weights every screen needs first
-      ...[plex500, plex700, plexRupee700].map((href) => ({
+      // needed by every screen
+      ...[plexSans, plexRupee].map((href) => ({
         rel: "preload",
         href,
         as: "font",

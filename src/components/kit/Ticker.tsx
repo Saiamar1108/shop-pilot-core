@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 const DIGITS = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"];
 
 /** Text whose digits roll to their new value, like a mechanical counter. */
-export function RollingNumber({
+export function Ticker({
   text,
   className,
   settled = false,

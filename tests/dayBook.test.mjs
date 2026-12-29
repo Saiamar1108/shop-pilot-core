@@ -180,3 +180,31 @@ test("remembers what changed since the Overview was last open, once", async () =
   });
   assert.equal(changes.takeChanges(), null);
 });
+
+test("the last days run oldest to newest, with empty days as zero", async () => {
+  const { lastDays } = await app.load("/src/lib/day-book.ts");
+  const at = (day, hour) => new Date(2026, 5, day, hour).toISOString();
+  const bill = (id, day, amount) => ({
+    id,
+    customer: "Asha",
+    customerId: "c1",
+    paidAmount: amount,
+    createdAt: at(day, 10),
+    paidAt: at(day, 11),
+    paymentHistory: [{ amount, paidAt: at(day, 11), note: "Full payment received" }],
+    lineItems: [],
+  });
+  const days = lastDays(
+    [bill("a", 20, 100), bill("b", 20, 50), bill("c", 18, 30), bill("d", 10, 999)],
+    new Date(2026, 5, 20, 18),
+    3,
+  );
+  assert.deepEqual(
+    days.map((day) => [day.date.getDate(), day.amount]),
+    [
+      [18, 30],
+      [19, 0],
+      [20, 150],
+    ],
+  );
+});

@@ -39,13 +39,9 @@
   --color-ring: var(--ring);
   --color-key: var(--key);
   --color-key-foreground: var(--key-foreground);
-  --color-key-edge: var(--key-edge);
-  --color-paper: var(--paper);
-  --color-paper-ink: var(--paper-ink);
-  --color-paper-muted: var(--paper-muted);
-  --color-panel: var(--panel);
-  --color-panel-foreground: var(--panel-foreground);
-  --color-panel-edge: var(--panel-edge);
+  --color-key-hover: var(--key-hover);
+  --color-tint: var(--tint);
+  --color-tint-foreground: var(--tint-foreground);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-border: var(--sidebar-border);
@@ -55,103 +51,87 @@
 
 :root {
   /*
-   * A billing machine: grey body, white receipt, black panel, one orange key.
-   * Orange means "press this". Money is never coloured: an amount still owed is
-   * hollow and an amount received is solid.
+   * Quiet surfaces, ink text, and one accent that always means "act here".
+   * Money owed or stock running out uses the accent tint; everything settled is ink.
    */
   --radius: 0.5rem;
-  --background: #d6d8db;
-  --foreground: #17181b;
+  --background: #ffffff;
+  --foreground: #18181b;
   --card: #ffffff;
-  --card-foreground: #17181b;
+  --card-foreground: #18181b;
   --popover: #ffffff;
-  --popover-foreground: #17181b;
+  --popover-foreground: #18181b;
 
-  --primary: #17181b;
+  --primary: #18181b;
   --primary-foreground: #ffffff;
-  --primary-glow: #17181b;
+  --primary-glow: #18181b;
 
-  --key: #ff5a1a;
-  --key-foreground: #1b0b03;
-  --key-edge: #b23c0c;
+  /* The one action that matters on a screen */
+  --key: #c9400b;
+  --key-foreground: #ffffff;
+  --key-hover: #ad3507;
+  --tint: #fff1ea;
+  --tint-foreground: #a63a08;
 
-  --panel: #1b1c20;
-  --panel-foreground: #ffffff;
-  --panel-edge: #000000;
-
-  --paper: #ffffff;
-  --paper-ink: #17181b;
-  --paper-muted: #5b5e66;
-
-  --accent-brand: #17181b;
+  --accent-brand: #18181b;
   --accent-brand-foreground: #ffffff;
-  --success: #17181b;
+  --success: #18181b;
   --success-foreground: #ffffff;
 
-  --secondary: #e8e9eb;
-  --secondary-foreground: #17181b;
-  --muted: #eeeff1;
-  --muted-foreground: #4b4e56;
-  --accent: #e8e9eb;
-  --accent-foreground: #17181b;
+  --secondary: #f4f4f5;
+  --secondary-foreground: #18181b;
+  --muted: #f7f7f8;
+  --muted-foreground: #63636b;
+  --accent: #f1f1f3;
+  --accent-foreground: #18181b;
 
-  /* Problems, and actions that cannot be undone */
-  --destructive: #8f3210;
+  --destructive: #a63a08;
   --destructive-foreground: #ffffff;
-  --warning: #8f3210;
+  --warning: #a63a08;
   --warning-foreground: #ffffff;
 
-  --border: #c3c6cb;
-  --input: #888c95;
-  --ring: #17181b;
-  --sidebar: #d6d8db;
-  --sidebar-foreground: #2c2e34;
-  --sidebar-border: #bfc2c8;
+  --border: #e6e6e9;
+  --input: #cfcfd5;
+  --ring: #18181b;
+  --sidebar: #fafafa;
+  --sidebar-foreground: #46464d;
+  --sidebar-border: #ececef;
 
-  --chart-collected: #17181b;
-  --chart-pending: #d9480f;
-  --chart-profit: #7b808a;
+  --chart-collected: #18181b;
+  --chart-pending: #c9400b;
+  --chart-profit: #8a8a94;
 
-  --memo-copy: #aeb2ba;
-
-  --shadow-lg: 0 14px 28px -14px rgb(0 0 0 / 0.45);
+  --shadow-lg: 0 16px 40px -16px rgb(24 24 27 / 0.22);
 }
 
-/* The same machine with a black body, in a shop at night. The receipt is still paper. */
 .dark {
-  --background: #1a1b1e;
+  --background: #111113;
   --foreground: #ededef;
-  --card: #26282c;
+  --card: #18181b;
   --card-foreground: #ededef;
-  --popover: #2d2f34;
+  --popover: #1f1f23;
   --popover-foreground: #ededef;
 
   --primary: #ededef;
-  --primary-foreground: #17181b;
+  --primary-foreground: #18181b;
   --primary-glow: #ededef;
 
-  --key: #ff6a30;
-  --key-foreground: #1b0b03;
-  --key-edge: #a83d12;
-
-  --panel: #0b0c0e;
-  --panel-foreground: #f4f4f5;
-  --panel-edge: #000000;
-
-  --paper: #dedfe2;
-  --paper-ink: #17181b;
-  --paper-muted: #4d5058;
+  --key: #ff7a3d;
+  --key-foreground: #1c0a02;
+  --key-hover: #ff8d58;
+  --tint: #35200f;
+  --tint-foreground: #ffb08a;
 
   --accent-brand: #ededef;
-  --accent-brand-foreground: #17181b;
+  --accent-brand-foreground: #18181b;
   --success: #ededef;
-  --success-foreground: #17181b;
+  --success-foreground: #18181b;
 
-  --secondary: #34363c;
+  --secondary: #26262b;
   --secondary-foreground: #ededef;
-  --muted: #2e3035;
-  --muted-foreground: #b3b6be;
-  --accent: #383a41;
+  --muted: #1c1c20;
+  --muted-foreground: #a3a3ad;
+  --accent: #2a2a30;
   --accent-foreground: #ffffff;
 
   --destructive: #ffa27d;
@@ -159,20 +139,18 @@
   --warning: #ffa27d;
   --warning-foreground: #2a0f04;
 
-  --border: #3a3d44;
-  --input: #6d717b;
-  --ring: #ffffff;
-  --sidebar: #1a1b1e;
-  --sidebar-foreground: #d2d4d9;
-  --sidebar-border: #33363c;
+  --border: #2b2b31;
+  --input: #46464f;
+  --ring: #ededef;
+  --sidebar: #141417;
+  --sidebar-foreground: #c3c3cb;
+  --sidebar-border: #26262b;
 
   --chart-collected: #ededef;
-  --chart-pending: #ff7a45;
-  --chart-profit: #888d98;
+  --chart-pending: #ff7a3d;
+  --chart-profit: #7d7d88;
 
-  --memo-copy: #4a4d55;
-
-  --shadow-lg: 0 14px 28px -14px rgb(0 0 0 / 0.8);
+  --shadow-lg: 0 16px 40px -16px rgb(0 0 0 / 0.7);
 }
 
 @layer base {
@@ -213,7 +191,7 @@
   }
 }
 
-/* A flat sheet of paper: the surface every panel sits on. */
+/* The flat surface every panel sits on. */
 @utility glass-card {
   background: var(--color-card);
   border: 1px solid var(--color-border);
@@ -224,66 +202,9 @@
 }
 
 @utility figure {
-  font-weight: 700;
-  letter-spacing: -0.015em;
-  line-height: 1.05;
-}
-
-/* Money still owed: an outline, waiting to be filled. */
-@utility hollow {
-  color: var(--color-paper);
-  -webkit-text-stroke: 0.05em var(--color-paper-ink);
-  paint-order: stroke fill;
-}
-
-/* Money received: the same outline, filled in. */
-@utility solid {
-  color: var(--color-paper-ink);
-  -webkit-text-stroke: 0.05em var(--color-paper-ink);
-  paint-order: stroke fill;
-}
-
-@utility ledger-rule {
-  border-top: 2px dashed var(--color-foreground);
-  @media (width >= 64rem) {
-    border-top: 0;
-    border-left: 2px dashed var(--color-foreground);
-  }
-}
-
-/* The torn lower edge of a receipt. */
-@utility torn-edge {
-  height: 9px;
-  background: linear-gradient(135deg, var(--color-paper) 50%, transparent 50%) 0 0 / 18px 9px,
-    linear-gradient(225deg, var(--color-paper) 50%, transparent 50%) 0 0 / 18px 9px;
-}
-
-/* A key with travel: the face sits above its edge and sinks when pressed. */
-@utility machine-key {
-  position: relative;
-  border-radius: 1.1rem;
-  background: var(--key-side);
-  touch-action: manipulation;
-  -webkit-tap-highlight-color: transparent;
-
-  & > span {
-    display: flex;
-    height: 100%;
-    align-items: center;
-    justify-content: center;
-    gap: 0.6rem;
-    border-radius: inherit;
-    background: var(--key-face);
-    color: var(--key-ink);
-    transform: translateY(-6px);
-    transition: transform 80ms ease-out;
-  }
-  &:active:not(:disabled) > span {
-    transform: translateY(-1px);
-  }
-  &:disabled > span {
-    opacity: 0.55;
-  }
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
 }
 
 @keyframes hearing {
@@ -293,30 +214,6 @@
   }
   50% {
     transform: scaleY(1);
-  }
-}
-
-/* A cash memo torn from a bill book, with its carbon duplicate underneath. */
-@utility cash-memo {
-  position: relative;
-  isolation: isolate;
-  filter: drop-shadow(0 1px 1px rgb(26 32 56 / 0.12));
-
-  &::before,
-  &::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    background: var(--color-card);
-    /* perforated top edge */
-    mask: radial-gradient(circle at 6px 0, transparent 3px, #000 3.5px) repeat-x top left / 12px
-      100%;
-  }
-  &::before {
-    z-index: -2;
-    background: var(--memo-copy);
-    transform: translate(6px, 6px);
   }
 }
 

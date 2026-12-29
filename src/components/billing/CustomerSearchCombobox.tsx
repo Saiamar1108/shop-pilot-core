@@ -67,7 +67,9 @@ export function CustomerSearchCombobox({
           <CommandInput placeholder="Type customer name…" value={query} onValueChange={setQuery} />
           <CommandList>
             {loading ? (
-              <div className="py-6 text-center text-sm text-muted-foreground">Loading customers...</div>
+              <div className="py-6 text-center text-sm text-muted-foreground">
+                Loading customers...
+              </div>
             ) : (
               <CommandEmpty>No customers found.</CommandEmpty>
             )}
