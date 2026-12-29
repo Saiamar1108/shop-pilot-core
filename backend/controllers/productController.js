@@ -3,6 +3,22 @@ const asyncHandler = require("../middlewares/asyncHandler");
 const env = require("../config/env");
 const { createNotification } = require("../services/notificationService");
 
+// The only fields a client may change. Anything else in the request, such as
+// shopId or a MongoDB operator, is ignored.
+const EDITABLE_FIELDS = [
+  "sku",
+  "name",
+  "category",
+  "stock",
+  "price",
+  "costPrice",
+  "barcode",
+  "expiryDate",
+  "defaultSupplier",
+  "minStock",
+  "targetStock",
+];
+
 exports.getProducts = asyncHandler(async (req, res) => {
   const { category, search, lowStock } = req.query;
   const filter = { shopId: req.shopId };
@@ -54,7 +70,7 @@ exports.createProduct = asyncHandler(async (req, res) => {
 });
 
 exports.updateProduct = asyncHandler(async (req, res) => {
-  const existing = await Product.findById(req.params.id);
+  const existing = await Product.findOne({ _id: req.params.id, shopId: req.shopId });
   if (!existing) {
     res.status(404);
     throw new Error("Product not found");
@@ -78,7 +94,10 @@ exports.updateProduct = asyncHandler(async (req, res) => {
 
   const nextStock = req.body.stock == null ? existing.stock : Number(req.body.stock);
   const stockDelta = nextStock - existing.stock;
-  const update = { ...req.body };
+  const update = {};
+  for (const field of EDITABLE_FIELDS) {
+    if (req.body[field] !== undefined) update[field] = req.body[field];
+  }
   if (stockDelta !== 0) {
     update.$push = {
       stockMovements: {
@@ -90,10 +109,11 @@ exports.updateProduct = asyncHandler(async (req, res) => {
     };
   }
 
-  const product = await Product.findByIdAndUpdate(req.params.id, update, {
-    new: true,
-    runValidators: true,
-  });
+  const product = await Product.findOneAndUpdate(
+    { _id: req.params.id, shopId: req.shopId },
+    update,
+    { new: true, runValidators: true },
+  );
 
   if (product && Number(product.stock) <= env.lowStockThreshold) {
     await createNotification({
@@ -109,7 +129,7 @@ exports.updateProduct = asyncHandler(async (req, res) => {
 });
 
 exports.deleteProduct = asyncHandler(async (req, res) => {
-  const product = await Product.findByIdAndDelete(req.params.id);
+  const product = await Product.findOneAndDelete({ _id: req.params.id, shopId: req.shopId });
 
   if (!product) {
     res.status(404);

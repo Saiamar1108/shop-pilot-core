@@ -1,7 +1,6 @@
 const Invoice = require("../models/Invoice");
 const Customer = require("../models/Customer");
 const Product = require("../models/Product");
-const Notification = require("../models/Notification");
 const mongoose = require("mongoose");
 const env = require("../config/env");
 const asyncHandler = require("../middlewares/asyncHandler");
@@ -78,7 +77,7 @@ exports.createInvoice = asyncHandler(async (req, res) => {
     throw new Error("Customer not found");
   }
 
-  const lineItems = await buildLineItems(rawItems);
+  const lineItems = await buildLineItems(rawItems, req.shopId);
 
   const rate = numberOrZero(taxRate ?? env.taxRate);
   const { subtotal, tax, total } = calculateInvoiceTotals(lineItems, rate);
@@ -127,7 +126,10 @@ exports.createInvoice = asyncHandler(async (req, res) => {
   await Product.bulkWrite(bulkOps);
 
   const updatedProductIds = lineItems.map((item) => item.product);
-  const updatedProducts = await Product.find({ _id: { $in: updatedProductIds } }).lean();
+  const updatedProducts = await Product.find({
+    _id: { $in: updatedProductIds },
+    shopId: req.shopId,
+  }).lean();
 
   const lowStockNotifications = updatedProducts
     .filter((product) => Number(product.stock) <= env.lowStockThreshold)
@@ -139,8 +141,14 @@ exports.createInvoice = asyncHandler(async (req, res) => {
       shopId: req.shopId,
     }));
 
-  if (lowStockNotifications.length > 0) {
-    await Notification.insertMany(lowStockNotifications);
+  // The sale is already saved, so a failed alert must not be reported as a failed
+  // sale: the cashier would retry and bill the customer twice.
+  for (const notification of lowStockNotifications) {
+    try {
+      await createNotification(notification);
+    } catch (err) {
+      console.error("Low stock alert failed:", err.message);
+    }
   }
 
   customer.orderHistory = Array.isArray(customer.orderHistory) ? customer.orderHistory : [];
@@ -180,13 +188,16 @@ exports.updateInvoicePayment = asyncHandler(async (req, res) => {
     lookup.unshift({ _id: identifier });
   }
 
+  // Invoice numbers repeat across shops, so every lookup must include the shop.
   let invoice = await Invoice.findOne({
+    shopId: req.shopId,
     $or: lookup,
   });
 
   if (!invoice) {
     const legacy = await Invoice.collection.findOne({
       id: identifier,
+      shopId: req.shopId,
     });
 
     if (legacy?._id) {
