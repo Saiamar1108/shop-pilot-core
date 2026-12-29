@@ -1,5 +1,5 @@
 import type { BusinessProfile, Invoice } from "@/lib/api";
-import { formatCurrency } from "@/lib/currency";
+import { pdfCurrency } from "@/lib/currency";
 import {
   STORE_POLICIES,
   getInvoiceOutstanding,
@@ -103,8 +103,8 @@ export async function generateInvoicePDF({ invoice, business, customerName }: In
     }
     pdf.text(line.productName, margin, cursorY);
     pdf.text(String(line.quantity), pageWidth - margin - 180, cursorY);
-    pdf.text(formatCurrency(line.unitPrice), pageWidth - margin - 110, cursorY, { align: "right" });
-    pdf.text(formatCurrency(line.lineTotal), pageWidth - margin, cursorY, { align: "right" });
+    pdf.text(pdfCurrency(line.unitPrice), pageWidth - margin - 110, cursorY, { align: "right" });
+    pdf.text(pdfCurrency(line.lineTotal), pageWidth - margin, cursorY, { align: "right" });
     cursorY += 18;
   }
 
@@ -135,33 +135,33 @@ export async function generateInvoicePDF({ invoice, business, customerName }: In
   }
   const totalDiscount = totalItemDiscount + invoiceDiscountAmount;
 
-  const summary = [["Subtotal", formatCurrency(invoice.subtotal)]];
+  const summary = [["Subtotal", pdfCurrency(invoice.subtotal)]];
 
   if (totalItemDiscount > 0) {
-    summary.push(["Item Discounts", `-${formatCurrency(totalItemDiscount)}`]);
+    summary.push(["Item Discounts", `-${pdfCurrency(totalItemDiscount)}`]);
   }
 
   if (invoiceDiscountAmount > 0) {
-    summary.push(["Invoice Discount", `-${formatCurrency(invoiceDiscountAmount)}`]);
+    summary.push(["Invoice Discount", `-${pdfCurrency(invoiceDiscountAmount)}`]);
   }
 
   if (invoice.tax > 0 && invoice.taxMode !== "none" && invoice.taxEnabled) {
     if (invoice.taxMode === "cgst-sgst") {
       summary.push(
-        [`CGST (${((invoice.taxRate / 2) * 100).toFixed(1)}%)`, formatCurrency(invoice.cgst)],
-        [`SGST (${((invoice.taxRate / 2) * 100).toFixed(1)}%)`, formatCurrency(invoice.sgst)],
+        [`CGST (${((invoice.taxRate / 2) * 100).toFixed(1)}%)`, pdfCurrency(invoice.cgst)],
+        [`SGST (${((invoice.taxRate / 2) * 100).toFixed(1)}%)`, pdfCurrency(invoice.sgst)],
       );
     } else if (invoice.taxMode === "igst") {
-      summary.push([`IGST (${(invoice.taxRate * 100).toFixed(1)}%)`, formatCurrency(invoice.igst)]);
+      summary.push([`IGST (${(invoice.taxRate * 100).toFixed(1)}%)`, pdfCurrency(invoice.igst)]);
     } else {
-      summary.push([`Tax (${(invoice.taxRate * 100).toFixed(1)}%)`, formatCurrency(invoice.tax)]);
+      summary.push([`Tax (${(invoice.taxRate * 100).toFixed(1)}%)`, pdfCurrency(invoice.tax)]);
     }
   }
 
   summary.push(
-    ["Grand Total", formatCurrency(invoice.amount)],
-    ["Paid", formatCurrency(invoice.paidAmount)],
-    ["Pending", formatCurrency(getInvoiceOutstanding(invoice))],
+    ["Grand Total", pdfCurrency(invoice.amount)],
+    ["Paid", pdfCurrency(invoice.paidAmount)],
+    ["Pending", pdfCurrency(getInvoiceOutstanding(invoice))],
   );
 
   pdf.setFont("helvetica", "bold");

@@ -103,8 +103,8 @@ export async function generatePurchaseOrderPDF({ purchaseOrder, business }: Purc
   pdf.setFont("helvetica", "bold");
   pdf.text("Description", margin, cursorY);
   pdf.text("Qty", margin + 260, cursorY, { align: "right" });
-  pdf.text("Rate (₹)", margin + 340, cursorY, { align: "right" });
-  pdf.text("Total (₹)", pageWidth - margin, cursorY, { align: "right" });
+  pdf.text("Rate (Rs.)", margin + 340, cursorY, { align: "right" });
+  pdf.text("Total (Rs.)", pageWidth - margin, cursorY, { align: "right" });
   
   cursorY += 8;
   pdf.line(margin, cursorY, pageWidth - margin, cursorY);
@@ -158,7 +158,7 @@ export async function generatePurchaseOrderPDF({ purchaseOrder, business }: Purc
 
   pdf.setFontSize(11);
   pdf.setFont("helvetica", "bold");
-  pdf.text("Grand Total (₹):", pageWidth - margin - 150, cursorY, { align: "left" });
+  pdf.text("Grand Total (Rs.):", pageWidth - margin - 150, cursorY, { align: "left" });
   pdf.text(totalWithTax.toFixed(2), pageWidth - margin, cursorY, { align: "right" });
   
   pdf.setFontSize(10);

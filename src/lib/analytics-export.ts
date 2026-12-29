@@ -1,5 +1,5 @@
 import type { AnalyticsSummary } from "@/lib/api";
-import { formatCurrency } from "@/lib/currency";
+import { pdfCurrency } from "@/lib/currency";
 import { formatMonthLabel } from "@/lib/analytics";
 
 function escapeCsv(value: string | number) {
@@ -75,23 +75,23 @@ export async function exportAnalyticsPdf(analytics: AnalyticsSummary) {
   writeln(`Period: ${analytics.dateRange.label}`, 10);
   y += 4;
 
-  writeln(`Collected: ${formatCurrency(analytics.revenueReceived)}`);
-  writeln(`Pending: ${formatCurrency(analytics.pendingRevenue)}`);
-  writeln(`Total Billed: ${formatCurrency(analytics.totalBilled)}`);
-  writeln(`Profit: ${formatCurrency(analytics.profit)}`);
+  writeln(`Collected: ${pdfCurrency(analytics.revenueReceived)}`);
+  writeln(`Pending: ${pdfCurrency(analytics.pendingRevenue)}`);
+  writeln(`Total Billed: ${pdfCurrency(analytics.totalBilled)}`);
+  writeln(`Profit: ${pdfCurrency(analytics.profit)}`);
   writeln(`Orders: ${analytics.totalOrders}`);
   y += 4;
 
   writeln("Top Products", 13);
   for (const product of analytics.topProducts.slice(0, 5)) {
-    writeln(`• ${product.name}: ${product.sold} sold, ${formatCurrency(product.revenue)}`, 10);
+    writeln(`• ${product.name}: ${product.sold} sold, ${pdfCurrency(product.revenue)}`, 10);
   }
   y += 2;
 
   writeln("Top Customers", 13);
   for (const customer of analytics.topCustomers.slice(0, 5)) {
     writeln(
-      `• ${customer.name}: spent ${formatCurrency(customer.totalSpent)}, pending ${formatCurrency(customer.pendingAmount)}`,
+      `• ${customer.name}: spent ${pdfCurrency(customer.totalSpent)}, pending ${pdfCurrency(customer.pendingAmount)}`,
       10,
     );
   }
@@ -100,7 +100,7 @@ export async function exportAnalyticsPdf(analytics: AnalyticsSummary) {
   writeln("Monthly Profit Trends", 13);
   for (const point of analytics.monthlyProfitTrends.slice(-6)) {
     writeln(
-      `${formatMonthLabel(point.month)} — Collected ${formatCurrency(point.collected)}, Pending ${formatCurrency(point.pending)}, Profit ${formatCurrency(point.profit)}`,
+      `${formatMonthLabel(point.month)} — Collected ${pdfCurrency(point.collected)}, Pending ${pdfCurrency(point.pending)}, Profit ${pdfCurrency(point.profit)}`,
       10,
     );
   }

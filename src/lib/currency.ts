@@ -30,3 +30,6 @@ export function formatCurrency(value: number) {
   
   return `${symbol}${formatter.format(Math.round(Number(value) || 0))}`;
 }
+
+/** For PDFs: their built-in fonts have no rupee sign and print "¹" in its place. */
+export const pdfCurrency = (value: number) => formatCurrency(value).replace("₹", "Rs. ");
