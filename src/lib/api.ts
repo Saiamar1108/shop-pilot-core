@@ -35,6 +35,8 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+const SESSION_ENDED = /^(Authentication required|Invalid or expired access token|User not found)$/;
+
 api.interceptors.response.use(
   (response) => response,
   async (error: AxiosError) => {
@@ -54,6 +56,13 @@ api.interceptors.response.use(
       url.includes("/auth/reset-password")
     ) {
       if (url.includes("/auth/refresh")) setAccessToken(null);
+      return Promise.reject(error);
+    }
+
+    // A wrong PIN or password also comes back as 401. Sending it again would use up
+    // another try, and it says nothing about the session.
+    const message = (error.response.data as { message?: string } | undefined)?.message ?? "";
+    if (/\/auth\/(lock\/|change-password)/.test(url) && !SESSION_ENDED.test(message)) {
       return Promise.reject(error);
     }
 
