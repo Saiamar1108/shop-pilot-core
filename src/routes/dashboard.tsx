@@ -1,13 +1,15 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { ArrowRight, Check } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { DashboardLayout } from "@/components/DashboardLayout";
 import { WeekBars } from "@/components/dashboard/WeekBars";
+import { RemindButton } from "@/components/kit/RemindButton";
 import { Ticker } from "@/components/kit/Ticker";
 import { Wash } from "@/components/kit/Wash";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useReminder } from "@/hooks/use-reminder";
 import {
   getCustomers,
   getInvoices,
@@ -30,8 +32,6 @@ import {
   whoOwes,
   type NextStep,
 } from "@/lib/day-book";
-import { debtReminder, openWhatsApp } from "@/lib/invoice";
-import { noteReminder, remindedToday } from "@/lib/reminders";
 import { takeChanges } from "@/lib/shop-changes";
 import { cn } from "@/lib/utils";
 
@@ -83,8 +83,7 @@ function OverviewPage() {
   const still = useReducedMotion();
   const [shop, setShop] = useState<Shop | null>(null);
   const [failed, setFailed] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [reminded, setReminded] = useState(remindedToday);
+  const { reminded, notice, setNotice, remind: openReminder } = useReminder();
   const [chosenDay, setChosenDay] = useState(WEEK - 1);
 
   // After a sale this first shows the shop as it was, then lets the figures move.
@@ -136,16 +135,7 @@ function OverviewPage() {
     const debt = day?.debts.find((item) => item.customerId === customerId);
     if (!debt || !shop) return;
     const phone = shop.customers.find((item) => item.id === customerId)?.phone ?? "";
-    try {
-      openWhatsApp(phone, debtReminder(debt, shop.business));
-      noteReminder(customerId);
-      setReminded(remindedToday());
-      setNotice(
-        `WhatsApp is open with a message for ${firstName(debt.customer)}. Press send there.`,
-      );
-    } catch {
-      setNotice(`${debt.customer} has no mobile number saved. Add it on the Customers page.`);
-    }
+    openReminder(debt, phone, shop.business);
   };
 
   const run = (step: NextStep) => {
@@ -284,7 +274,6 @@ function OverviewPage() {
           ) : (
             <ul>
               {day.debts.slice(0, ROWS - 1).map((debt) => {
-                const done = reminded.has(debt.customerId);
                 return (
                   <Row key={debt.customerId}>
                     <span className="min-w-0 flex-1">
@@ -294,27 +283,11 @@ function OverviewPage() {
                       </span>
                     </span>
                     <span className="font-semibold">{formatCurrency(debt.amount)}</span>
-                    <Button
-                      variant="outline"
-                      className="h-11 w-[6.5rem] pointer-fine:h-9"
-                      aria-label={
-                        done ? `Remind ${debt.customer} again` : `Remind ${debt.customer}`
-                      }
+                    <RemindButton
+                      name={debt.customer}
+                      done={reminded.has(debt.customerId)}
                       onClick={() => remind(debt.customerId)}
-                    >
-                      {done ? (
-                        <motion.span
-                          initial={{ opacity: 0, scale: 0.7 }}
-                          animate={{ opacity: 1, scale: 1 }}
-                          transition={spring}
-                          className="flex items-center gap-1.5"
-                        >
-                          <Check aria-hidden /> Opened
-                        </motion.span>
-                      ) : (
-                        "Remind"
-                      )}
-                    </Button>
+                    />
                   </Row>
                 );
               })}

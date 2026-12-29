@@ -14,7 +14,7 @@ import { BillLines, LINE_GAP } from "@/components/billing/BillLines";
 import { PaymentPanel } from "@/components/billing/PaymentPanel";
 import { ProductList } from "@/components/billing/ProductList";
 import { DashboardLayout } from "@/components/DashboardLayout";
-import { NewCustomerDialog } from "@/components/kit/NewCustomerDialog";
+import { CustomerDialog } from "@/components/kit/CustomerDialog";
 import { PickDialog } from "@/components/kit/PickDialog";
 import { Ticker } from "@/components/kit/Ticker";
 import { Button } from "@/components/ui/button";
@@ -60,8 +60,13 @@ export const Route = createFileRoute("/billing")({
   ssr: false, // the session lives in the browser, so the server cannot check it
   beforeLoad: requireAuth,
   // ?repeatInvoice=INV-2026-0001 opens the page with that order already filled in
-  validateSearch: (search: Record<string, unknown>): { repeatInvoice?: string } =>
-    typeof search.repeatInvoice === "string" ? { repeatInvoice: search.repeatInvoice } : {},
+  // ?customer=<id> starts a bill for that customer
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { repeatInvoice?: string; customer?: string } => ({
+    ...(typeof search.repeatInvoice === "string" && { repeatInvoice: search.repeatInvoice }),
+    ...(typeof search.customer === "string" && { customer: search.customer }),
+  }),
   head: () => ({ meta: [{ title: "Billing — ShopPilot AI" }] }),
   component: BillingPage,
 });
@@ -76,7 +81,7 @@ const newId = (): string =>
 function BillingPage() {
   const { shop } = useAuth();
   const still = useReducedMotion();
-  const { repeatInvoice } = Route.useSearch();
+  const { repeatInvoice, customer: customerFor } = Route.useSearch();
   const navigate = Route.useNavigate();
 
   const [products, setProducts] = useState<Product[]>([]);
@@ -96,6 +101,8 @@ function BillingPage() {
   const [typed, setTyped] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  // Someone to bill once it is settled what happens to the unfinished bill.
+  const [waitingFor, setWaitingFor] = useState<string | null>(null);
   const [picking, setPicking] = useState<Picking | null>(null);
   const [newCustomer, setNewCustomer] = useState<string | null>(null);
   const [fresh, setFresh] = useState<string[]>([]);
@@ -164,6 +171,7 @@ function BillingPage() {
   const startNext = () => {
     setRequestId(newId());
     setCustomerId(null);
+    setWaitingFor(null);
     setLines([]);
     setQuestions([]);
     setInvoice(null);
@@ -405,6 +413,17 @@ function BillingPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [repeatInvoice, catalog]);
 
+  useEffect(() => {
+    if (!customerFor || catalog !== "ready") return;
+    if (customers.some((item) => item.id === customerFor)) {
+      const unfinished = lines.length > 0 && customerId !== null && customerId !== customerFor;
+      if (unfinished) setWaitingFor(customerFor);
+      else setCustomerId(customerFor);
+    }
+    void navigate({ search: {}, replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [customerFor, catalog]);
+
   const answer = (change?: { productId: string; qty: number }) => {
     setQuestions((current) => current.slice(1));
     if (!change) return;
@@ -415,6 +434,22 @@ function BillingPage() {
 
   // One question at a time, and the most useful shortcut when there is none.
   const ask = (() => {
+    const next = customers.find((item) => item.id === waitingFor);
+    if (step === "open" && next && customer) {
+      return {
+        text: `The bill for ${customer.name} is not finished.`,
+        choices: [
+          { label: "Finish it first", run: () => setWaitingFor(null) },
+          {
+            label: `Discard it and bill ${next.name}`,
+            run: () => {
+              startNext();
+              setCustomerId(next.id);
+            },
+          },
+        ],
+      };
+    }
     const question = step === "open" ? questions[0] : undefined;
     if (question?.kind === "customer") {
       return {
@@ -858,14 +893,15 @@ function BillingPage() {
               transition={{ duration: 0.18, ease: "easeOut" }}
               className={cn(
                 "mt-2",
-                questions.length > 0 && "rounded-lg bg-tint p-3 text-tint-foreground",
+                (questions.length > 0 || waitingFor) &&
+                  "rounded-lg bg-tint p-3 text-tint-foreground",
               )}
             >
               <p className="text-sm font-medium">{ask.text}</p>
               <div
                 className={cn(
                   "mt-1.5 flex gap-2",
-                  questions.length > 0
+                  questions.length > 0 || waitingFor
                     ? "max-h-40 flex-wrap overflow-y-auto"
                     : "-mx-4 overflow-x-auto px-4 [scrollbar-width:none] md:mx-0 md:flex-wrap md:px-0",
                 )}
@@ -950,7 +986,7 @@ function BillingPage() {
         />
       )}
       {newCustomer !== null && (
-        <NewCustomerDialog
+        <CustomerDialog
           name={newCustomer}
           onClose={() => setNewCustomer(null)}
           onSaved={(saved) => {
