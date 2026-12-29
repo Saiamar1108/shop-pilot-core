@@ -134,7 +134,7 @@ async function startApi({ prepare } = {}) {
       request(method, url, { token: response.body.data.accessToken, body });
   }
 
-  return { createShop, login, stop };
+  return { createShop, login, request, stop };
 }
 
 module.exports = { backendDir, startApi };

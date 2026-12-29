@@ -85,12 +85,12 @@ export const Section = ({
 }: {
   title: string;
   about?: string;
-  children: ReactNode;
+  children?: ReactNode;
 }) => (
   <section aria-label={title} className="glass-card rounded-xl p-4 md:p-6">
     <h2 className="text-lg font-semibold">{title}</h2>
     {about && <p className="mt-1 text-sm text-muted-foreground">{about}</p>}
-    <div className="mt-5">{children}</div>
+    {children && <div className="mt-5">{children}</div>}
   </section>
 );
 

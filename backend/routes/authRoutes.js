@@ -18,12 +18,12 @@ const {
   resetPinWithRecoveryToken,
 } = require("../controllers/lockController");
 const { protect } = require("../middlewares/auth");
-const { loginRateLimiter, authActionRateLimiter, passwordUpdateLimiter } = require("../middlewares/rateLimitMiddleware");
+const { loginRateLimiter, registerRateLimiter, authActionRateLimiter, passwordUpdateLimiter } = require("../middlewares/rateLimitMiddleware");
 
 const router = express.Router();
 
 // Public routes with rate limiting
-router.post("/register", loginRateLimiter, register);
+router.post("/register", registerRateLimiter, register);
 router.post("/login", loginRateLimiter, login);
 router.post("/forgot-password", authActionRateLimiter, forgotPassword);
 router.post("/reset-password", authActionRateLimiter, resetPassword);

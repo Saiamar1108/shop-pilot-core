@@ -1,6 +1,7 @@
 const User = require("../models/User");
 const asyncHandler = require("../middlewares/asyncHandler");
 const bcrypt = require("bcryptjs");
+const { isDemoShop } = require("../utils/demoAccountSeeder");
 
 // Helper to hash PIN
 async function hashPin(pin) {
@@ -62,6 +63,11 @@ exports.setupPin = asyncHandler(async (req, res) => {
   if (!user) {
     res.status(404);
     throw new Error("User not found");
+  }
+
+  if (await isDemoShop(user.shopId)) {
+    res.status(403);
+    throw new Error("The demo shop is shared, so it cannot have a PIN");
   }
 
   // If PIN already exists, they must provide oldPin to change it

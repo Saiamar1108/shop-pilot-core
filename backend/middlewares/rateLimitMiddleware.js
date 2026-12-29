@@ -1,13 +1,39 @@
 const rateLimit = require("express-rate-limit");
+const { ipKeyGenerator } = require("express-rate-limit");
 
-const loginRateLimiter = rateLimit({
+// Only refused sign-ins count, because a whole shop or event can share one wifi.
+const failedLogins = (options) =>
+  rateLimit({
+    windowMs: 15 * 60 * 1000,
+    skipSuccessfulRequests: true,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: {
+      success: false,
+      message: "Too many wrong sign-ins. Try again in 15 minutes.",
+    },
+    ...options,
+  });
+
+const loginRateLimiter = [
+  // Trying one password on many accounts
+  failedLogins({ max: 30 }),
+  // Trying many passwords on one account
+  failedLogins({
+    max: 5,
+    keyGenerator: (req) =>
+      `${ipKeyGenerator(req.ip)} ${String(req.body?.email || "").trim().toLowerCase()}`,
+  }),
+];
+
+const registerRateLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 5,
+  max: 30,
   standardHeaders: true,
   legacyHeaders: false,
   message: {
     success: false,
-    message: "Too many login attempts. Try again in 15 minutes.",
+    message: "Too many new accounts from this network. Try again in 15 minutes.",
   },
 });
 
@@ -35,6 +61,7 @@ const passwordUpdateLimiter = rateLimit({
 
 module.exports = {
   loginRateLimiter,
+  registerRateLimiter,
   authActionRateLimiter,
   passwordUpdateLimiter,
 };

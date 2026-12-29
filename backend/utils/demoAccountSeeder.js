@@ -380,7 +380,12 @@ async function isDemoShop(shopId) {
 
 async function seedDemoAccount() {
   try {
-    if (await User.exists({ email: DEMO_EMAIL })) return;
+    // Visitors share this account, so nothing one of them did may keep the rest out.
+    const existing = await User.updateOne(
+      { email: DEMO_EMAIL },
+      { dashboardLockEnabled: false, pinHash: null, failedLoginAttempts: 0, lockUntil: null },
+    );
+    if (existing.matchedCount > 0) return;
 
     const shop = await Shop.create({ ...SHOP_DETAILS, slug: DEMO_SLUG });
     const user = await User.create({

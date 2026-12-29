@@ -16,6 +16,7 @@ const {
   runTenancyMigration,
 } = require("../utils/migrateTenancy");
 const { seedDemoData } = require("../utils/demoData");
+const { isDemoShop } = require("../utils/demoAccountSeeder");
 const env = require("../config/env");
 
 const LOCK_TIME_MS = 30 * 60 * 1000;
@@ -198,14 +199,18 @@ exports.login = asyncHandler(async (req, res) => {
   const valid = await user.comparePassword(password);
 
   if (!valid) {
-    user.failedLoginAttempts += 1;
+    // The demo shop is shared and its password is public, so locking it protects
+    // nothing and would shut everyone else out.
+    if (!(await isDemoShop(user.shopId))) {
+      user.failedLoginAttempts += 1;
 
-    if (user.failedLoginAttempts >= MAX_FAILED_ATTEMPTS) {
-      user.lockUntil = new Date(Date.now() + LOCK_TIME_MS);
-      user.failedLoginAttempts = 0;
+      if (user.failedLoginAttempts >= MAX_FAILED_ATTEMPTS) {
+        user.lockUntil = new Date(Date.now() + LOCK_TIME_MS);
+        user.failedLoginAttempts = 0;
+      }
+
+      await user.save();
     }
-
-    await user.save();
 
     res.status(401);
     throw new Error("Incorrect password. Please try again.");

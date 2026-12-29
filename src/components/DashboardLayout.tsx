@@ -41,6 +41,7 @@ import { subscribeToCache } from "@/lib/apiCache";
 import { DATA_REFRESH_EVENT } from "@/lib/live-refresh";
 import { clearDraft } from "@/lib/bill-storage";
 import { forgetReminders } from "@/lib/reminders";
+import { DEMO } from "@/lib/demo";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
@@ -82,8 +83,6 @@ const mobileTabs: NavItem[] = [
   { to: "/invoices", label: "Invoices", icon: FileText },
   { to: "/inventory", label: "Inventory", icon: Package },
 ];
-
-const DEMO_EMAIL = "demo@shoppilot.ai";
 
 export function DashboardLayout({
   children,
@@ -283,7 +282,7 @@ export function DashboardLayout({
                   <Lock /> Lock dashboard
                 </Button>
               )}
-              {user?.email === DEMO_EMAIL && (
+              {user?.email === DEMO.email && (
                 <Button
                   variant="ghost"
                   className="w-full justify-start px-3 font-normal"
@@ -318,7 +317,7 @@ export function DashboardLayout({
           <header className="sticky top-0 z-20 border-b border-border bg-background">
             <div className="mx-auto flex h-14 w-full max-w-[1400px] items-center gap-3 px-4 md:h-16 md:px-6">
               <h1 className="truncate text-lg font-semibold md:text-xl">{title ?? "Overview"}</h1>
-              {user?.email === DEMO_EMAIL && (
+              {user?.email === DEMO.email && (
                 <span
                   className={cn(
                     "shrink-0 rounded-full bg-secondary px-2 py-0.5 text-xs text-muted-foreground",

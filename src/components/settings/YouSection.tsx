@@ -10,10 +10,13 @@ export type YouForm = { fullName: string; email: string; phone: string; imageDat
 export function YouSection({
   saved,
   kept,
+  shared,
   onSaved,
 }: {
   saved: YouForm;
   kept: Record<string, unknown>;
+  /** The demo shop: many people sign in with this email, so it cannot change. */
+  shared: boolean;
   onSaved: (form: YouForm) => void;
 }) {
   const [form, setForm] = useState(saved);
@@ -55,7 +58,13 @@ export function YouSection({
           type: "email",
           required: true,
           autoComplete: "email",
+          readOnly: shared,
         })}
+        {shared && (
+          <p className="-mt-3 text-sm text-muted-foreground">
+            Everyone uses this email for the demo shop, so it stays the same.
+          </p>
+        )}
         <SaveButton
           state={state}
           problem={problem}

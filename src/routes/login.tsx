@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { redirectIfAuthenticated } from "@/lib/auth-guard";
 import { useAuth } from "@/contexts/AuthContext";
+import { DEMO } from "@/lib/demo";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/login")({
@@ -18,9 +19,6 @@ export const Route = createFileRoute("/login")({
   head: () => ({ meta: [{ title: "Sign in — ShopPilot AI" }] }),
   component: LoginPage,
 });
-
-// The demo shop is public, and its details are meant to be shared.
-const DEMO = { email: "demo@shoppilot.ai", password: "Demo@123" };
 
 function LoginPage() {
   const navigate = useNavigate();

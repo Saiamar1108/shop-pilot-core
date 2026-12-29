@@ -5,6 +5,7 @@ import { DashboardLayout } from "@/components/DashboardLayout";
 import { CopySection } from "@/components/settings/CopySection";
 import { LookSection, type Look } from "@/components/settings/LookSection";
 import { LockSection, PasswordSection } from "@/components/settings/SafetySection";
+import { Section } from "@/components/settings/parts";
 import { ShopSection, type ShopForm } from "@/components/settings/ShopSection";
 import { YouSection, type YouForm } from "@/components/settings/YouSection";
 import { Button } from "@/components/ui/button";
@@ -12,6 +13,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/contexts/AuthContext";
 import { getSettings } from "@/lib/api";
 import { requireAuth } from "@/lib/auth-guard";
+import { DEMO } from "@/lib/demo";
 import { cn } from "@/lib/utils";
 
 const PARTS = [
@@ -52,7 +54,8 @@ const text = (value: unknown, otherwise = "") => (value ? String(value) : otherw
 function SettingsPage() {
   const { part = "shop" } = Route.useSearch();
   const navigate = Route.useNavigate();
-  const { refresh } = useAuth();
+  const { refresh, user } = useAuth();
+  const isDemo = user?.email === DEMO.email;
   const [data, setData] = useState<Loaded | null>(null);
   const [failed, setFailed] = useState(false);
 
@@ -172,6 +175,7 @@ function SettingsPage() {
                   imageDataUrl: data.profile.imageDataUrl,
                 }}
                 kept={data.sent.profile}
+                shared={isDemo}
                 onSaved={(you) => keep({ profile: { ...data.profile, ...you } })}
               />
             )}
@@ -182,7 +186,13 @@ function SettingsPage() {
                 onSaved={(preferences) => keep({ preferences })}
               />
             )}
-            {part === "safety" && (
+            {part === "safety" && isDemo && (
+              <Section
+                title="Lock and password"
+                about="This demo shop is shared by everyone who tries it, so it has no PIN and its password stays the same. In your own shop you can set both here."
+              />
+            )}
+            {part === "safety" && !isDemo && (
               <>
                 <LockSection />
                 <PasswordSection
