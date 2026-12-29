@@ -2,6 +2,7 @@ const Customer = require("../models/Customer");
 const asyncHandler = require("../middlewares/asyncHandler");
 const { recalculateAllCustomerMetrics } = require("../services/customerMetrics");
 const { ensureDemoData } = require("../utils/demoData");
+const escapeRegex = require("../utils/escapeRegex");
 
 const PHONE_REGEX = /^[6-9]\d{9}$/;
 
@@ -82,8 +83,8 @@ exports.getCustomers = asyncHandler(async (req, res) => {
   if (search) {
     filters.push({
       $or: [
-        { name: { $regex: search, $options: "i" } },
-        { email: { $regex: search, $options: "i" } },
+        { name: { $regex: escapeRegex(search), $options: "i" } },
+        { email: { $regex: escapeRegex(search), $options: "i" } },
       ],
     });
   }

@@ -2,6 +2,7 @@ const asyncHandler = require("express-async-handler");
 const Supplier = require("../models/Supplier");
 const PurchaseOrder = require("../models/PurchaseOrder");
 const Product = require("../models/Product");
+const escapeRegex = require("../utils/escapeRegex");
 
 // @desc    Get all suppliers
 // @route   GET /api/suppliers
@@ -12,9 +13,9 @@ const getSuppliers = asyncHandler(async (req, res) => {
   
   if (q) {
     filter.$or = [
-      { supplierName: { $regex: q, $options: "i" } },
-      { contactPerson: { $regex: q, $options: "i" } },
-      { mobileNumber: { $regex: q, $options: "i" } }
+      { supplierName: { $regex: escapeRegex(q), $options: "i" } },
+      { contactPerson: { $regex: escapeRegex(q), $options: "i" } },
+      { mobileNumber: { $regex: escapeRegex(q), $options: "i" } }
     ];
   }
 
@@ -69,7 +70,7 @@ const createSupplier = asyncHandler(async (req, res) => {
   // Duplicate supplier entry check per shop
   const existing = await Supplier.findOne({
     shopId: req.shopId,
-    supplierName: { $regex: `^${supplierName.trim()}$`, $options: "i" }
+    supplierName: { $regex: `^${escapeRegex(supplierName.trim())}$`, $options: "i" }
   });
   if (existing) {
     res.status(400);
@@ -131,7 +132,7 @@ const updateSupplier = asyncHandler(async (req, res) => {
     const existing = await Supplier.findOne({
       shopId: req.shopId,
       _id: { $ne: req.params.id },
-      supplierName: { $regex: `^${supplierName.trim()}$`, $options: "i" }
+      supplierName: { $regex: `^${escapeRegex(supplierName.trim())}$`, $options: "i" }
     });
     if (existing) {
       res.status(400);

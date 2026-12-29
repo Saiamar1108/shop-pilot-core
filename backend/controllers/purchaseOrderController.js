@@ -3,6 +3,7 @@ const PurchaseOrder = require("../models/PurchaseOrder");
 const Product = require("../models/Product");
 const Supplier = require("../models/Supplier");
 const mongoose = require("mongoose");
+const escapeRegex = require("../utils/escapeRegex");
 
 // Helper to generate unique PO number
 async function generatePurchaseOrderNumber(shopId) {
@@ -33,7 +34,7 @@ const getPurchaseOrders = asyncHandler(async (req, res) => {
     if (mongoose.Types.ObjectId.isValid(product)) {
       filter["items.product"] = product;
     } else {
-      filter["items.productName"] = { $regex: product, $options: "i" };
+      filter["items.productName"] = { $regex: escapeRegex(product), $options: "i" };
     }
   }
   if (minAmount || maxAmount) {
@@ -219,7 +220,8 @@ const receiveGoods = asyncHandler(async (req, res) => {
 
   const receiptDate = receivedDate ? new Date(receivedDate) : new Date();
 
-  // Validate quantities
+  // Validate quantities. A product may be listed more than once, so count the total.
+  const arriving = new Map();
   for (const rItem of receivedItems) {
     const orderLine = po.items.find(item => String(item.product) === String(rItem.product));
     if (!orderLine) {
@@ -234,10 +236,12 @@ const receiveGoods = asyncHandler(async (req, res) => {
     }
 
     const maxReceivable = orderLine.quantity - orderLine.receivedQuantity;
-    if (rQty > maxReceivable) {
+    const total = (arriving.get(String(rItem.product)) || 0) + rQty;
+    arriving.set(String(rItem.product), total);
+    if (total > maxReceivable) {
       res.status(400);
       throw new Error(
-        `Cannot receive ${rQty} units of ${orderLine.productName}. Maximum remaining receivable is ${maxReceivable}.`
+        `Cannot receive ${total} units of ${orderLine.productName}. Maximum remaining receivable is ${maxReceivable}.`
       );
     }
 
@@ -419,110 +423,13 @@ const markPurchaseOrderSent = asyncHandler(async (req, res) => {
   res.json({ success: true, data: po });
 });
 
-// @desc    Send Purchase Order email using mock backend email service
+// @desc    Email a Purchase Order. Nothing can send one yet, so this says so
+//          instead of marking the order as sent.
 // @route   POST /api/purchase-orders/:id/email
 // @access  Private
 const emailPurchaseOrder = asyncHandler(async (req, res) => {
-  const po = await PurchaseOrder.findOne({ _id: req.params.id, shopId: req.shopId }).populate("supplier");
-  if (!po) {
-    res.status(404);
-    throw new Error("Purchase Order not found.");
-  }
-
-  const supplier = po.supplier;
-  if (!supplier || !supplier.email) {
-    res.status(400);
-    throw new Error("Supplier does not have a registered email address.");
-  }
-
-  // Generate Professional HTML email
-  const itemsRows = po.items.map(item => `
-    <tr>
-      <td style="padding: 8px; border: 1px solid #ddd;">${item.productName}</td>
-      <td style="padding: 8px; border: 1px solid #ddd;" align="right">${item.quantity} ${item.unit || 'units'}</td>
-      <td style="padding: 8px; border: 1px solid #ddd;" align="right">₹${item.purchasePrice.toFixed(2)}</td>
-      <td style="padding: 8px; border: 1px solid #ddd;" align="right">₹${(item.quantity * item.purchasePrice).toFixed(2)}</td>
-    </tr>
-  `).join("");
-
-  const emailHtml = `
-    <!DOCTYPE html>
-    <html>
-    <head>
-      <meta charset="utf-8">
-      <title>Purchase Order - ${po.purchaseOrderNumber}</title>
-    </head>
-    <body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333;">
-      <div style="max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #eee; border-radius: 8px;">
-        <h2 style="color: #6366f1;">PURCHASE ORDER</h2>
-        <p><strong>PO Number:</strong> ${po.purchaseOrderNumber}</p>
-        <p><strong>Date:</strong> ${po.createdAt ? new Date(po.createdAt).toLocaleDateString('en-IN') : new Date().toLocaleDateString('en-IN')}</p>
-        
-        <hr style="border: 0; border-top: 1px solid #eee; margin: 20px 0;">
-        
-        <h3>Supplier Details</h3>
-        <p>
-          <strong>Company:</strong> ${supplier.supplierName}<br>
-          <strong>Contact Person:</strong> ${supplier.contactPerson || '—'}<br>
-          <strong>Email:</strong> ${supplier.email}<br>
-          <strong>Mobile:</strong> ${supplier.mobileNumber}
-        </p>
-
-        <hr style="border: 0; border-top: 1px solid #eee; margin: 20px 0;">
-
-        <h3>Order Items</h3>
-        <table style="width: 100%; border-collapse: collapse;">
-          <thead>
-            <tr style="background-color: #f8fafc;">
-              <th style="padding: 8px; border: 1px solid #ddd;" align="left">Item</th>
-              <th style="padding: 8px; border: 1px solid #ddd;" align="right">Quantity</th>
-              <th style="padding: 8px; border: 1px solid #ddd;" align="right">Unit Price</th>
-              <th style="padding: 8px; border: 1px solid #ddd;" align="right">Total</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${itemsRows}
-            <tr style="font-weight: bold;">
-              <td colspan="3" style="padding: 8px; border: 1px solid #ddd;" align="right">Grand Total</td>
-              <td style="padding: 8px; border: 1px solid #ddd;" align="right">₹${po.totalAmount.toFixed(2)}</td>
-            </tr>
-          </tbody>
-        </table>
-
-        ${po.expectedDeliveryDate ? `<p><strong>Expected Delivery:</strong> ${new Date(po.expectedDeliveryDate).toLocaleDateString('en-IN')}</p>` : ''}
-        ${po.notes ? `<p><strong>Notes:</strong> ${po.notes}</p>` : ''}
-
-        <hr style="border: 0; border-top: 1px solid #eee; margin: 20px 0;">
-        
-        <div style="font-size: 12px; color: #666; text-align: center;">
-          <p>This is a professional purchase order generated by <strong>ShopPilot AI</strong>.</p>
-        </div>
-      </div>
-    </body>
-    </html>
-  `;
-
-  // Print email mock output to terminal console
-  console.log("==================================================");
-  console.log(`[Email Service] Sending PO: ${po.purchaseOrderNumber}`);
-  console.log(`[Email Service] Recipient: ${supplier.email}`);
-  console.log(`[Email Service] Subject: Purchase Order - ${po.purchaseOrderNumber}`);
-  console.log("------------------ EMAIL HTML --------------------");
-  console.log(emailHtml);
-  console.log("==================================================");
-
-  // Status automation Draft -> Sent
-  if (po.status === "Draft") {
-    po.status = "Sent";
-  }
-
-  po.sentAt = new Date();
-  po.lastContactedAt = new Date();
-  po.sentBy = req.user?.email || "System Assistant";
-  po.emailSentCount = (po.emailSentCount || 0) + 1;
-
-  await po.save();
-  res.json({ success: true, message: `Purchase Order email sent to ${supplier.email} successfully.` });
+  res.status(501);
+  throw new Error("Orders cannot be emailed yet. Send this one on WhatsApp.");
 });
 
 module.exports = {

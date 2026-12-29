@@ -2,6 +2,7 @@ const Product = require("../models/Product");
 const asyncHandler = require("../middlewares/asyncHandler");
 const env = require("../config/env");
 const { createNotification } = require("../services/notificationService");
+const escapeRegex = require("../utils/escapeRegex");
 
 // The only fields a client may change. Anything else in the request, such as
 // shopId or a MongoDB operator, is ignored.
@@ -26,8 +27,8 @@ exports.getProducts = asyncHandler(async (req, res) => {
   if (category) filter.category = category;
   if (search) {
     filter.$or = [
-      { name: { $regex: search, $options: "i" } },
-      { sku: { $regex: search, $options: "i" } },
+      { name: { $regex: escapeRegex(search), $options: "i" } },
+      { sku: { $regex: escapeRegex(search), $options: "i" } },
     ];
   }
   if (lowStock === "true") {
