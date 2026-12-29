@@ -13,11 +13,11 @@ type Recognition = {
 };
 
 const PROBLEMS: Record<string, string> = {
-  "not-allowed": "The microphone is blocked. Allow it in your browser, or type the order.",
-  "service-not-allowed": "The microphone is blocked. Allow it in your browser, or type the order.",
-  "audio-capture": "No microphone was found. Type the order instead.",
-  network: "Voice needs internet, and it is not reachable. Type the order instead.",
-  "no-speech": "Nothing was heard. Tap the microphone and try again, or type the order.",
+  "not-allowed": "The microphone is blocked. Allow it in your browser, or type instead.",
+  "service-not-allowed": "The microphone is blocked. Allow it in your browser, or type instead.",
+  "audio-capture": "No microphone was found. Type instead.",
+  network: "Voice needs internet, and it is not reachable. Type instead.",
+  "no-speech": "Nothing was heard. Tap the microphone and try again, or type instead.",
 };
 
 function createRecognition(): Recognition | null {
@@ -40,7 +40,7 @@ export function useSpeech(onHeard: (text: string) => void) {
   const start = useCallback(() => {
     const current = createRecognition();
     if (!current) {
-      setProblem("This browser cannot listen. Type the order instead.");
+      setProblem("This browser cannot listen. Type instead.");
       return;
     }
 
@@ -55,7 +55,7 @@ export function useSpeech(onHeard: (text: string) => void) {
     };
     current.onerror = ({ error }) => {
       if (error !== "aborted")
-        setProblem(PROBLEMS[error] ?? "Voice stopped working. Type the order instead.");
+        setProblem(PROBLEMS[error] ?? "Voice stopped working. Type instead.");
     };
     current.onend = () => {
       recognition.current = null;
@@ -71,7 +71,7 @@ export function useSpeech(onHeard: (text: string) => void) {
       recognition.current = current;
       setListening(true);
     } catch {
-      setProblem("The microphone could not start. Try again, or type the order.");
+      setProblem("The microphone could not start. Try again, or type instead.");
     }
   }, []);
 

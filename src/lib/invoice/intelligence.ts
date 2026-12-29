@@ -42,7 +42,7 @@ const sheetDate = (iso: string) => {
 };
 
 /** A name like "=1+1" must arrive in a spreadsheet as text, not as a formula. */
-const cell = (value: string | number) => {
+export const csvCell = (value: string | number) => {
   const text = typeof value === "string" && /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
   return `"${String(text).replace(/"/g, '""')}"`;
 };
@@ -63,7 +63,7 @@ export function invoicesCsv(invoices: Invoice[]) {
       profit === null ? "" : Number(profit.toFixed(2)),
     ];
   });
-  return [header, ...rows].map((row) => row.map(cell).join(",")).join("\n");
+  return [header, ...rows].map((row) => row.map(csvCell).join(",")).join("\n");
 }
 
 export function exportInvoicesCsv(invoices: Invoice[]) {

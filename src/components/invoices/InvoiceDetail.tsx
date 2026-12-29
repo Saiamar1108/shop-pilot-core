@@ -161,7 +161,7 @@ export function InvoiceDetail({
               </p>
             </>
           ) : (
-            <p>Add your UPI ID in Settings, under Business, to show a QR code here.</p>
+            <p>Add your UPI ID in Settings, under Shop, to show a QR code here.</p>
           )}
         </motion.div>
       )}

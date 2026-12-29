@@ -97,9 +97,6 @@
   --sidebar-foreground: #46464d;
   --sidebar-border: #ececef;
 
-  --chart-collected: #18181b;
-  --chart-pending: #c9400b;
-  --chart-profit: #8a8a94;
 
   --shadow-lg: 0 16px 40px -16px rgb(24 24 27 / 0.22);
 }
@@ -146,9 +143,6 @@
   --sidebar-foreground: #c3c3cb;
   --sidebar-border: #26262b;
 
-  --chart-collected: #ededef;
-  --chart-pending: #ff7a3d;
-  --chart-profit: #7d7d88;
 
   --shadow-lg: 0 16px 40px -16px rgb(0 0 0 / 0.7);
 }
@@ -223,10 +217,4 @@
   50% {
     transform: scaleY(1);
   }
-}
-
-/* Legend words stay in ink; the coloured dot beside them carries the series. */
-.recharts-legend-item-text {
-  color: var(--color-foreground) !important;
-  font-size: 13px;
 }

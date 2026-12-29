@@ -40,7 +40,7 @@ export function Segmented<Value extends string>({
           {value === option.value && (
             <motion.span
               layoutId={id}
-              className="absolute inset-0 rounded-md bg-card shadow-[0_1px_2px_rgb(0_0_0/0.12)]"
+              className="absolute inset-0 rounded-md bg-card dark:bg-input shadow-[0_1px_2px_rgb(0_0_0/0.12)]"
               transition={{ type: "spring", stiffness: 520, damping: 40 }}
             />
           )}

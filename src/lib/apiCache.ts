@@ -1,4 +1,5 @@
 import { QueryClient } from "@tanstack/react-query";
+import { keepChat } from "@/lib/chat";
 import { keepBasket } from "@/lib/reorder";
 import { forgetChanges } from "@/lib/shop-changes";
 
@@ -76,6 +77,7 @@ export function clearCache() {
   cacheSession += 1;
   forgetChanges();
   keepBasket({});
+  keepChat([]);
   queryClient.clear();
   Object.keys(inFlightBackgroundFetches).forEach((key) => {
     inFlightBackgroundFetches[key] = null;

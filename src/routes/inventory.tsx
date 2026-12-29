@@ -39,8 +39,11 @@ export const Route = createFileRoute("/inventory")({
   ssr: false, // the session lives in the browser, so the server cannot check it
   beforeLoad: requireAuth,
   // ?reorder=<product id> arrives with that product already in the order
-  validateSearch: (search: Record<string, unknown>): { reorder?: string } =>
-    typeof search.reorder === "string" ? { reorder: search.reorder } : {},
+  // ?open=<product id> opens that product
+  validateSearch: (search: Record<string, unknown>): { reorder?: string; open?: string } => ({
+    ...(typeof search.reorder === "string" && { reorder: search.reorder }),
+    ...(typeof search.open === "string" && { open: search.open }),
+  }),
   head: () => ({ meta: [{ title: "Inventory — ShopPilot AI" }] }),
   component: InventoryPage,
 });
@@ -65,7 +68,7 @@ function expiryNote(days: number) {
 
 function InventoryPage() {
   const isPhone = useIsMobile();
-  const { reorder } = Route.useSearch();
+  const { reorder, open } = Route.useSearch();
   const navigate = Route.useNavigate();
   const [shop, setShop] = useState<Shop | null>(null);
   const [failed, setFailed] = useState(false);
@@ -155,12 +158,13 @@ function InventoryPage() {
     });
 
   useEffect(() => {
-    if (!reorder || !shop) return;
+    if ((!reorder && !open) || !shop) return;
+    if (open) setChosenId(open);
     const product = shop.products.find((item) => item.id === reorder);
     if (product) setInBasket(product, true);
     void navigate({ search: {}, replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [reorder, shop]);
+  }, [reorder, open, shop]);
 
   const show = (next: View) => {
     setView(next);

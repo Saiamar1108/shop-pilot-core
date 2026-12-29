@@ -87,3 +87,10 @@ test("a reminder asks for everything a person owes, in one message", () => {
     /UPI/,
   );
 });
+
+test("a QR code with no amount leaves it out, so the payer can type one", async () => {
+  const { buildUpiPaymentUrl } = await app.load("/src/lib/invoice/messages.ts");
+  const link = buildUpiPaymentUrl({ upiId: "shop@bank", payeeName: "My Shop", amount: 0 });
+  assert.match(link, /pa=shop(@|%40)bank/);
+  assert.doesNotMatch(link, /[?&]am=/);
+});

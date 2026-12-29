@@ -66,7 +66,8 @@ api.interceptors.response.use(
 
     const newToken = await refreshAccessToken(apiBaseUrl);
     if (!newToken) {
-      setAccessToken(null);
+      // Still signed in means the server could not be reached, so report that instead.
+      if (getAccessToken()) error.response = undefined;
       return Promise.reject(error);
     }
 
@@ -307,92 +308,12 @@ export type BusinessProfile = {
   upiId?: string;
 };
 
-export type FinancialSummary = {
-  totalBilled: number;
-  collectedRevenue: number;
-  pendingRevenue: number;
-  [key: string]: any;
-};
-
 export type NotificationItem = {
   id: string;
   message: string;
   read: boolean;
   createdAt: string;
   [key: string]: any;
-};
-
-export type AnalyticsRangePreset = "all" | "today" | "last7" | "last30" | "thismonth" | "custom";
-
-export type ProductAnalyticsRow = {
-  id?: string;
-  name: string;
-  category?: string;
-  units: number;
-  revenue: number;
-  profit: number;
-};
-
-export type AnalyticsSummary = {
-  dateRange?: { startDate?: string; endDate?: string; label?: string };
-  totalSales: number;
-  totalBilled: number;
-  revenueReceived: number;
-  pendingRevenue: number;
-  collectionEfficiency: number;
-  profit: number;
-  totalRevenue?: number;
-  totalCost?: number;
-  profitMargin?: number;
-  todayProfit?: number;
-  weeklyProfit?: number;
-  monthlyProfit?: number;
-  highestProfitProduct?: string;
-  topProfitableProduct?: string;
-  highestProfitInvoice?: string;
-  hasHistoricalInvoices?: boolean;
-  totalOrders: number;
-  activeCustomers: number;
-  avgOrderValue: number;
-  pendingInvoicesCount: number;
-  repeatCustomerRate: number;
-  growthRate: number;
-  topCategory: string;
-  predictionAccuracy: number | null;
-  lowStockThreshold: number;
-  monthlyRevenue: Array<{ month: string; revenue: number }>;
-  monthlyPendingRevenue: Array<{ month: string; revenue: number }>;
-  monthlyTotalBilled: Array<{ month: string; revenue: number }>;
-  monthlyGrowth: Array<{ month: string; growth: number }>;
-  monthlyProfitTrends: Array<{ month: string; collected: number; pending: number; profit: number }>;
-  demandPredictions: Array<{ title: string; forecast: string; confidence: string; detail: string }>;
-  smartPredictions: Array<{ title: string; forecast: string; confidence: string; detail: string }>;
-  topProducts: Array<{
-    id: string;
-    name: string;
-    sku?: string;
-    sold: number;
-    revenue: number;
-    category?: string;
-  }>;
-  lowStockItems: Array<{
-    id: string;
-    name: string;
-    sku?: string;
-    stock: number;
-    category?: string;
-  }>;
-  topCustomers: Array<{ id: string; name: string; totalSpent: number; pendingAmount: number }>;
-  productAnalytics: {
-    byCategory: ProductAnalyticsRow[];
-    byProduct: ProductAnalyticsRow[];
-    mostProfitable: ProductAnalyticsRow[];
-    lowPerforming: ProductAnalyticsRow[];
-  };
-  customerIntelligence: Record<string, any[]>;
-  invoiceAging: Array<{ label: string; amount: number; count: number }>;
-  activityFeed: any[];
-  recommendations: string[];
 };
 
 // A restocking suggestion, not a saved order: see PurchaseOrder below.
@@ -416,59 +337,6 @@ export type PurchaseOrderSuggestion = {
 export type AiChatHistoryEntry = {
   role: "user" | "assistant";
   text: string;
-};
-
-export const EMPTY_ANALYTICS: AnalyticsSummary = {
-  totalSales: 0,
-  totalBilled: 0,
-  revenueReceived: 0,
-  pendingRevenue: 0,
-  collectionEfficiency: 0,
-  profit: 0,
-  totalRevenue: 0,
-  totalCost: 0,
-  profitMargin: 0,
-  todayProfit: 0,
-  weeklyProfit: 0,
-  monthlyProfit: 0,
-  highestProfitProduct: "—",
-  topProfitableProduct: "—",
-  highestProfitInvoice: "—",
-  hasHistoricalInvoices: false,
-  totalOrders: 0,
-  activeCustomers: 0,
-  avgOrderValue: 0,
-  pendingInvoicesCount: 0,
-  repeatCustomerRate: 0,
-  growthRate: 0,
-  topCategory: "-",
-  predictionAccuracy: null,
-  lowStockThreshold: 0,
-  monthlyRevenue: [],
-  monthlyPendingRevenue: [],
-  monthlyTotalBilled: [],
-  monthlyGrowth: [],
-  monthlyProfitTrends: [],
-  demandPredictions: [],
-  smartPredictions: [],
-  topProducts: [],
-  lowStockItems: [],
-  topCustomers: [],
-  productAnalytics: {
-    byCategory: [],
-    byProduct: [],
-    mostProfitable: [],
-    lowPerforming: [],
-  },
-  customerIntelligence: {
-    topPaying: [],
-    mostPending: [],
-    mostFrequent: [],
-    avgOrderValueByCustomer: [],
-  },
-  invoiceAging: [],
-  activityFeed: [],
-  recommendations: [],
 };
 
 export async function getNotifications() {
@@ -633,15 +501,6 @@ export async function updateBrandingSettings(payload: { branding: any }) {
   return unwrap(response);
 }
 
-export async function updateNotificationSettings(payload: { notifications: any }) {
-  const response = await api.put<ApiResponse<{ notifications: any }>>(
-    "/settings/notifications",
-    payload,
-  );
-  invalidateCache("settings");
-  return unwrap(response);
-}
-
 export async function updatePreferenceSettings(payload: { preferences: any }) {
   const response = await api.put<ApiResponse<{ preferences: any }>>(
     "/settings/preferences",
@@ -649,36 +508,6 @@ export async function updatePreferenceSettings(payload: { preferences: any }) {
   );
   invalidateCache("settings");
   return unwrap(response);
-}
-
-export async function updateAiSettings(payload: { aiSettings: any }) {
-  const response = await api.put<ApiResponse<{ aiSettings: any }>>(
-    "/settings/ai",
-    payload,
-  );
-  return unwrap(response);
-}
-
-export async function changePassword(payload: { currentPassword: string; newPassword: string }) {
-  const response = await api.post<ApiResponse<{ message: string }>>(
-    "/auth/change-password",
-    payload,
-  );
-  return response.data;
-}
-
-export async function getAnalytics(params?: Record<string, any>) {
-  return cachedFetch("analytics", async () => {
-    const response = await api.get<ApiResponse<AnalyticsSummary>>("/analytics", { params });
-    return { ...EMPTY_ANALYTICS, ...unwrap(response) };
-  }, params);
-}
-
-export async function getInventoryInsights() {
-  return cachedFetch("analytics", async () => {
-    const response = await api.get<ApiResponse<any>>("/inventory-intelligence/insights");
-    return unwrap(response);
-  }, { _insights: true });
 }
 
 export async function getPurchaseOrder() {

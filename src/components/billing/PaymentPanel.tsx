@@ -70,7 +70,7 @@ export function PaymentPanel({
                 <p className="mt-2 text-sm">Scan with any UPI app</p>
               </div>
             ) : (
-              <p>Add your UPI ID in Settings, under Business, to show a QR code here.</p>
+              <p>Add your UPI ID in Settings, under Shop, to show a QR code here.</p>
             )}
           </div>
         </>

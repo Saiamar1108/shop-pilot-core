@@ -1,109 +1,84 @@
-import type { AnalyticsSummary } from "@/lib/api";
 import { pdfCurrency } from "@/lib/currency";
-import { formatMonthLabel } from "@/lib/analytics";
+import { csvCell } from "@/lib/invoice/intelligence";
+import type { Report } from "@/lib/report";
 
-function escapeCsv(value: string | number) {
-  const text = String(value);
-  if (text.includes(",") || text.includes('"') || text.includes("\n")) {
-    return `"${text.replace(/"/g, '""')}"`;
-  }
-  return text;
+const today = () => {
+  const now = new Date();
+  const two = (value: number) => String(value).padStart(2, "0");
+  return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
+};
+
+export function reportCsv(report: Report, when: string) {
+  const rows: Array<Array<string | number>> = [
+    ["Period", when],
+    ["Billed", report.billed],
+    ["Collected", report.collected],
+    ["Profit", report.profit],
+    ["Bills", report.bills],
+    [],
+    ["When", "Billed", "Profit"],
+    ...report.bars.map((bar) => [bar.name, bar.billed, bar.profit]),
+    [],
+    ["Product", "Sold", "Billed", "Profit"],
+    ...report.products.map((item) => [item.name, item.qty, item.billed, item.profit]),
+    [],
+    ["Customer", "Bills", "Billed", "Profit"],
+    ...report.customers.map((item) => [item.name, item.qty, item.billed, item.profit]),
+  ];
+  return rows.map((row) => row.map(csvCell).join(",")).join("\n");
 }
 
-function downloadBlob(filename: string, content: string, mime: string) {
-  const blob = new Blob([content], { type: mime });
+export function exportReportCsv(report: Report, when: string) {
+  const blob = new Blob(["\uFEFF", reportCsv(report, when)], { type: "text/csv;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
-  link.download = filename;
+  link.download = `report-${today()}.csv`;
   link.click();
   URL.revokeObjectURL(url);
 }
 
-export function exportAnalyticsCsv(analytics: AnalyticsSummary) {
-  const lines: string[] = [
-    "ShopPilot AI Analytics Export",
-    `Range,${escapeCsv(analytics.dateRange.label)}`,
-    "",
-    "Metric,Value",
-    `Collected Revenue,${analytics.revenueReceived}`,
-    `Pending Revenue,${analytics.pendingRevenue}`,
-    `Total Billed,${analytics.totalBilled}`,
-    `Profit,${analytics.profit}`,
-    `Orders,${analytics.totalOrders}`,
-    "",
-    "Top Products,Name,Units,Revenue",
-    ...analytics.topProducts.map((product) =>
-      [product.name, product.sold, product.revenue].map(escapeCsv).join(","),
-    ),
-    "",
-    "Top Customers,Name,Total Spent,Pending",
-    ...analytics.topCustomers.map((customer) =>
-      [customer.name, customer.totalSpent, customer.pendingAmount].map(escapeCsv).join(","),
-    ),
-    "",
-    "Invoice Aging,Amount,Count",
-    ...analytics.invoiceAging.map((bucket) =>
-      [bucket.label, bucket.amount, bucket.count].map(escapeCsv).join(","),
-    ),
-  ];
-
-  downloadBlob(
-    `shoppilot-analytics-${new Date().toISOString().slice(0, 10)}.csv`,
-    lines.join("\n"),
-    "text/csv;charset=utf-8",
-  );
-}
-
-export async function exportAnalyticsPdf(analytics: AnalyticsSummary) {
+export async function exportReportPdf(report: Report, when: string, shopName: string) {
   const { jsPDF } = await import("jspdf");
+  const pdf = new jsPDF({ unit: "pt", format: "a4" });
+  const margin = 48;
+  const right = pdf.internal.pageSize.getWidth() - margin;
+  const bottom = pdf.internal.pageSize.getHeight() - margin;
+  let y = margin + 12;
 
-  const doc = new jsPDF();
-  let y = 14;
-
-  const writeln = (text: string, size = 11) => {
-    if (y > 280) {
-      doc.addPage();
-      y = 14;
+  const row = (left: string, value: string, bold = false) => {
+    if (y > bottom) {
+      pdf.addPage();
+      y = margin + 12;
     }
-    doc.setFontSize(size);
-    doc.text(text, 14, y);
-    y += size * 0.55;
+    pdf.setFont("helvetica", bold ? "bold" : "normal");
+    pdf.text(left, margin, y);
+    pdf.text(value, right, y, { align: "right" });
+    y += 17;
+  };
+  const section = (title: string) => {
+    y += 12;
+    pdf.setFontSize(12);
+    row(title, "", true);
+    pdf.setFontSize(10);
   };
 
-  writeln("ShopPilot AI — Analytics Report", 16);
-  writeln(`Period: ${analytics.dateRange.label}`, 10);
-  y += 4;
-
-  writeln(`Collected: ${pdfCurrency(analytics.revenueReceived)}`);
-  writeln(`Pending: ${pdfCurrency(analytics.pendingRevenue)}`);
-  writeln(`Total Billed: ${pdfCurrency(analytics.totalBilled)}`);
-  writeln(`Profit: ${pdfCurrency(analytics.profit)}`);
-  writeln(`Orders: ${analytics.totalOrders}`);
-  y += 4;
-
-  writeln("Top Products", 13);
-  for (const product of analytics.topProducts.slice(0, 5)) {
-    writeln(`• ${product.name}: ${product.sold} sold, ${pdfCurrency(product.revenue)}`, 10);
+  pdf.setFontSize(18);
+  row(shopName, "", true);
+  pdf.setFontSize(10);
+  row(when, `Made ${today()}`);
+  section("In this time");
+  row("Billed", pdfCurrency(report.billed));
+  row("Collected", pdfCurrency(report.collected));
+  row("Profit", pdfCurrency(report.profit));
+  row("Bills", String(report.bills));
+  section("What earns the most");
+  for (const item of report.products.slice(0, 15)) {
+    row(`${item.name}, ${item.qty} sold`, pdfCurrency(item.profit));
   }
-  y += 2;
-
-  writeln("Top Customers", 13);
-  for (const customer of analytics.topCustomers.slice(0, 5)) {
-    writeln(
-      `• ${customer.name}: spent ${pdfCurrency(customer.totalSpent)}, pending ${pdfCurrency(customer.pendingAmount)}`,
-      10,
-    );
+  section("Best customers");
+  for (const item of report.customers.slice(0, 15)) {
+    row(`${item.name}, ${item.qty} bills`, pdfCurrency(item.billed));
   }
-  y += 2;
-
-  writeln("Monthly Profit Trends", 13);
-  for (const point of analytics.monthlyProfitTrends.slice(-6)) {
-    writeln(
-      `${formatMonthLabel(point.month)} — Collected ${pdfCurrency(point.collected)}, Pending ${pdfCurrency(point.pending)}, Profit ${pdfCurrency(point.profit)}`,
-      10,
-    );
-  }
-
-  doc.save(`shoppilot-analytics-${new Date().toISOString().slice(0, 10)}.pdf`);
+  pdf.save(`report-${today()}.pdf`);
 }

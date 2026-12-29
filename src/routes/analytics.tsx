@@ -1,886 +1,432 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { motion } from "framer-motion";
+import { ArrowRight, Download, FileText } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { DashboardLayout } from "@/components/DashboardLayout";
-import { StatCard } from "@/components/StatCard";
-import { PageSection } from "@/components/dashboard/PageSection";
+import { RankList } from "@/components/kit/RankList";
+import { ScrubBars } from "@/components/kit/ScrubBars";
+import { Segmented } from "@/components/kit/Segmented";
+import { Ticker } from "@/components/kit/Ticker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { EmptyState } from "@/components/ui/empty-state";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
-  LineChart,
-  Line,
-  ResponsiveContainer,
-  XAxis,
-  YAxis,
-  Tooltip,
-  CartesianGrid,
-  BarChart,
-  Bar,
-  Legend,
-} from "recharts";
-import {
-  DollarSign,
-  TrendingUp,
-  Award,
-  ShoppingCart,
-  Download,
-  FileText,
-  Sparkles,
-  Users,
-  Package,
-  Clock,
-  RotateCcw,
-  AlertTriangle,
-  Calendar,
-} from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import {
-  EMPTY_ANALYTICS,
-  getAnalytics,
-  getInventoryInsights,
-  type AnalyticsRangePreset,
-  type AnalyticsSummary,
-  type ProductAnalyticsRow,
+  getInvoices,
+  getProducts,
+  getSettings,
+  type BusinessProfile,
+  type Invoice,
+  type Product,
 } from "@/lib/api";
-import { formatMonthLabel } from "@/lib/analytics";
-import { exportAnalyticsCsv, exportAnalyticsPdf } from "@/lib/analytics-export";
-import { formatCurrency } from "@/lib/currency";
-import { DATA_REFRESH_EVENT } from "@/lib/live-refresh";
+import { exportReportCsv, exportReportPdf } from "@/lib/analytics-export";
 import { subscribeToCache } from "@/lib/apiCache";
-import {
-  chartAxis,
-  chartBar,
-  chartBarHorizontal,
-  chartColor,
-  chartGrid,
-  chartLegend,
-  chartMoneyAxis,
-  chartTooltip,
-} from "@/lib/chart-theme";
 import { requireAuth } from "@/lib/auth-guard";
+import { findBills, rangeOf, type Period } from "@/lib/bill-book";
+import { formatCurrency } from "@/lib/currency";
+import { buildReport, busiestHour, changeText, notSelling } from "@/lib/report";
+import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/analytics")({
   ssr: false, // the session lives in the browser, so the server cannot check it
   beforeLoad: requireAuth,
-  head: () => ({
-    meta: [{ title: "Analytics — ShopPilot AI" }],
-  }),
+  head: () => ({ meta: [{ title: "Analytics — ShopPilot AI" }] }),
   component: AnalyticsPage,
 });
 
-const RANGE_OPTIONS: { value: AnalyticsRangePreset; label: string }[] = [
-  { value: "all", label: "All time" },
+type Shop = { invoices: Invoice[]; products: Product[]; business: BusinessProfile };
+
+const PERIODS: Array<{ value: Period; label: string }> = [
   { value: "today", label: "Today" },
-  { value: "last7", label: "Last 7 days" },
-  { value: "last30", label: "Last 30 days" },
-  { value: "thismonth", label: "This month" },
-  { value: "custom", label: "Custom" },
+  { value: "week", label: "Last 7 days" },
+  { value: "month", label: "This month" },
+  { value: "any", label: "All time" },
+  { value: "custom", label: "Pick dates" },
 ];
-
-function mergeMonthlySeries(
-  monthlyRevenue: AnalyticsSummary["monthlyRevenue"],
-  monthlyPendingRevenue: AnalyticsSummary["monthlyPendingRevenue"],
-) {
-  const monthKeys = Array.from(
-    new Set([
-      ...(monthlyRevenue?.filter(Boolean)?.map((entry) => entry?.month) ?? []),
-      ...(monthlyPendingRevenue?.filter(Boolean)?.map((entry) => entry?.month) ?? []),
-    ]),
-  )
-    .filter(Boolean)
-    .sort();
-
-  return monthKeys?.filter(Boolean)?.map((month) => {
-    const collectedEntry = monthlyRevenue?.filter(Boolean)?.find((entry) => entry?.month === month);
-    const pendingEntry = monthlyPendingRevenue
-      ?.filter(Boolean)
-      ?.find((entry) => entry?.month === month);
-
-    return {
-      m: formatMonthLabel(month),
-      collected: collectedEntry?.revenue ?? 0,
-      pending: pendingEntry?.revenue ?? 0,
-    };
-  });
-}
-
-function ProductTable({
-  rows,
-  valueKey,
-}: {
-  rows: ProductAnalyticsRow[];
-  valueKey: "revenue" | "profit" | "units";
-}) {
-  const safeRows = rows?.filter(Boolean) ?? [];
-
-  if (!safeRows.length) {
-    return (
-      <EmptyState
-        icon={TrendingUp}
-        title="Sales performance will appear here."
-        description="This product table populates once you have invoice activity in the selected period."
-        className="p-6"
-      />
-    );
-  }
-
-  return (
-    <div className="space-y-2">
-      {safeRows
-        ?.filter(Boolean)
-        ?.slice(0, 8)
-        ?.map((row, index) => (
-          <div
-            key={`${row?.name ?? row?.category ?? "Unknown"}-${index}`}
-            className="flex items-center justify-between rounded-lg border p-3 text-sm"
-          >
-            <div>
-              <p className="font-medium">{row?.name || row?.category || "Unknown"}</p>
-              <p className="text-muted-foreground">{row?.category ?? "Unknown"}</p>
-            </div>
-            <div className="text-right">
-              <p>{row?.units ?? 0} units</p>
-              <p className="font-semibold">
-                {valueKey === "units"
-                  ? `${row?.units ?? 0} sold`
-                  : formatCurrency(row?.[valueKey] ?? 0)}
-              </p>
-            </div>
-          </div>
-        ))}
-    </div>
-  );
-}
-
-function CustomerList({
-  rows,
-  highlight,
-}: {
-  rows: AnalyticsSummary["customerIntelligence"]["topPaying"];
-  highlight: "spent" | "pending" | "orders" | "aov";
-}) {
-  const safeRows = rows?.filter(Boolean) ?? [];
-
-  if (!safeRows.length) {
-    return (
-      <EmptyState
-        icon={Users}
-        title="Customer intelligence will appear here."
-        description="Top paying customers show up once your first invoice is issued."
-        className="p-6"
-      />
-    );
-  }
-
-  return (
-    <div className="space-y-2">
-      {safeRows?.filter(Boolean)?.map((customer, index) => (
-        <div
-          key={customer?.id || `${customer?.name ?? "Unknown"}-${index}`}
-          className="flex items-center justify-between rounded-lg border p-3 text-sm"
-        >
-          <span className="font-medium">
-            {index + 1}. {customer?.name ?? "Unknown"}
-          </span>
-          <span className="font-semibold">
-            {highlight === "spent" && formatCurrency(customer?.totalSpent ?? 0)}
-            {highlight === "pending" && formatCurrency(customer?.pendingAmount ?? 0)}
-            {highlight === "orders" && `${customer?.orders ?? 0} orders`}
-            {highlight === "aov" && formatCurrency(customer?.avgOrderValue ?? 0)}
-          </span>
-        </div>
-      ))}
-    </div>
-  );
-}
+const hourName = (hour: number) =>
+  new Intl.DateTimeFormat("en-IN", { hour: "numeric" }).format(new Date(2000, 0, 1, hour));
 
 function AnalyticsPage() {
-  const [analytics, setAnalytics] = useState<AnalyticsSummary>(EMPTY_ANALYTICS);
-  const [inventoryInsights, setInventoryInsights] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [range, setRange] = useState<AnalyticsRangePreset>("all");
-  const [customStart, setCustomStart] = useState("");
-  const [customEnd, setCustomEnd] = useState("");
+  const [shop, setShop] = useState<Shop | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [period, setPeriod] = useState<Period>("month");
+  const [custom, setCustom] = useState({ from: "", to: "" });
+  const [measure, setMeasure] = useState<"billed" | "profit">("billed");
+  const [group, setGroup] = useState<"products" | "categories">("products");
+  const [chosen, setChosen] = useState<number | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
 
-  const loadAnalytics = useCallback(
-    async (showLoading = true) => {
-      try {
-        if (showLoading) setLoading(true);
-        setError(null);
-
-        const params =
-          range === "custom" && customStart && customEnd
-            ? { range, startDate: customStart, endDate: customEnd }
-            : { range: range === "custom" ? "all" : range };
-
-        const analytics = (await getAnalytics(params)) || {};
-        setAnalytics({ ...EMPTY_ANALYTICS, ...analytics });
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "Unable to load analytics");
-      } finally {
-        if (showLoading) setLoading(false);
-      }
-    },
-    [range, customStart, customEnd],
-  );
+  const load = useCallback(async () => {
+    try {
+      const [invoices, products, settings] = await Promise.all([
+        getInvoices(),
+        getProducts(),
+        getSettings(),
+      ]);
+      setShop({ invoices, products, business: settings.business });
+      setFailed(false);
+    } catch {
+      setFailed(true);
+    }
+  }, []);
 
   useEffect(() => {
-    let active = true;
+    void load();
+    const stops = ["invoices", "products"].map((key) => subscribeToCache(key, () => void load()));
+    return () => stops.forEach((stop) => stop());
+  }, [load]);
 
-    const run = async (showLoading = true) => {
-      try {
-        if (showLoading) setLoading(true);
-        setError(null);
-        const params =
-          range === "custom" && customStart && customEnd
-            ? { range, startDate: customStart, endDate: customEnd }
-            : { range: range === "custom" ? "all" : range };
-        const analytics = (await getAnalytics(params)) || {};
-        if (active) setAnalytics({ ...EMPTY_ANALYTICS, ...analytics });
-      } catch (err) {
-        if (active) {
-          setError(err instanceof Error ? err.message : "Unable to load analytics");
-        }
-      } finally {
-        if (active && showLoading) setLoading(false);
-      }
+  const book = useMemo(() => {
+    if (!shop) return null;
+    const now = new Date();
+    return {
+      report: buildReport({ ...shop, period, now, custom }),
+      stuck: notSelling(shop.products, shop.invoices, now),
+      busiest: busiestHour(findBills(shop.invoices, { range: rangeOf(period, now, custom) })),
     };
+  }, [shop, period, custom]);
 
-    const refreshOnFocus = () => {
-      if (document.visibilityState === "visible") void run(true);
-    };
+  if (!shop || !book) {
+    return (
+      <DashboardLayout title="Analytics">
+        {failed ? (
+          <div role="alert" className="glass-card mx-auto mt-8 max-w-md rounded-xl p-6 text-center">
+            <h2 className="text-lg font-semibold">Your figures did not load</h2>
+            <p className="mt-1 text-muted-foreground">Check the connection, then try again.</p>
+            <Button className="mt-4 h-11 px-6" onClick={() => void load()}>
+              Try again
+            </Button>
+          </div>
+        ) : (
+          <div role="status" className="grid gap-4 lg:grid-cols-5">
+            <span className="sr-only">Adding up your sales…</span>
+            <Skeleton className="h-11 lg:col-span-5" />
+            <Skeleton className="h-96 rounded-xl lg:col-span-3" />
+            <Skeleton className="h-96 rounded-xl lg:col-span-2" />
+          </div>
+        )}
+      </DashboardLayout>
+    );
+  }
 
-    void run(true);
+  if (shop.invoices.length === 0) {
+    return (
+      <DashboardLayout title="Analytics">
+        <div className="glass-card mx-auto mt-8 max-w-md rounded-xl p-6 text-center">
+          <h2 className="text-lg font-semibold">Nothing to add up yet</h2>
+          <p className="mt-1 text-muted-foreground">
+            After your first bill you will see what sells, what earns and when you are busy.
+          </p>
+          <Button variant="key" className="mt-4 h-11 px-6" asChild>
+            <Link to="/billing">Make a bill</Link>
+          </Button>
+        </div>
+      </DashboardLayout>
+    );
+  }
 
-    const unsubAnalytics = subscribeToCache("analytics", () => void run(false));
+  const { report, stuck, busiest } = book;
+  const picked = chosen === null ? null : report.bars[chosen];
+  const when =
+    period === "custom"
+      ? [custom.from && `from ${custom.from}`, custom.to && `to ${custom.to}`]
+          .filter(Boolean)
+          .join(" ") || "All time"
+      : (PERIODS.find((item) => item.value === period)?.label ?? "");
+  const name = measure === "billed" ? "Billed" : "Profit";
+  const stuckValue = stuck.reduce((sum, item) => sum + item.value, 0);
+  const pick = (change: () => void) => {
+    change();
+    setChosen(null);
+  };
 
-    if (typeof window !== "undefined") {
-      window.addEventListener(DATA_REFRESH_EVENT, () => void run(false));
-      window.addEventListener("focus", refreshOnFocus);
+  const makePdf = async () => {
+    setProblem(null);
+    try {
+      await exportReportPdf(report, when, shop.business.storeName || "Your shop");
+    } catch {
+      setProblem("The PDF could not be made. Try again.");
     }
-
-    return () => {
-      active = false;
-      unsubAnalytics();
-      if (typeof window !== "undefined") {
-        window.removeEventListener(DATA_REFRESH_EVENT, () => void run(false));
-        window.removeEventListener("focus", refreshOnFocus);
-      }
-    };
-  }, [range, customStart, customEnd]);
-
-  const safeAnalytics = useMemo<AnalyticsSummary>(
-    () => ({
-      ...EMPTY_ANALYTICS,
-      ...analytics,
-      dateRange: analytics?.dateRange ?? EMPTY_ANALYTICS.dateRange,
-      monthlyRevenue: analytics?.monthlyRevenue ?? [],
-      monthlyPendingRevenue: analytics?.monthlyPendingRevenue ?? [],
-      monthlyTotalBilled: analytics?.monthlyTotalBilled ?? [],
-      monthlyGrowth: analytics?.monthlyGrowth ?? [],
-      monthlyProfitTrends: analytics?.monthlyProfitTrends ?? [],
-      demandPredictions: analytics?.demandPredictions ?? [],
-      smartPredictions: analytics?.smartPredictions ?? [],
-      topProducts: analytics?.topProducts ?? [],
-      lowStockItems: analytics?.lowStockItems ?? [],
-      topCustomers: analytics?.topCustomers ?? [],
-      productAnalytics: {
-        ...EMPTY_ANALYTICS.productAnalytics,
-        ...(analytics?.productAnalytics ?? {}),
-        byCategory: analytics?.productAnalytics?.byCategory ?? [],
-        byProduct: analytics?.productAnalytics?.byProduct ?? [],
-        mostProfitable: analytics?.productAnalytics?.mostProfitable ?? [],
-        lowPerforming: analytics?.productAnalytics?.lowPerforming ?? [],
-      },
-      customerIntelligence: {
-        ...EMPTY_ANALYTICS.customerIntelligence,
-        ...(analytics?.customerIntelligence ?? {}),
-        topPaying: analytics?.customerIntelligence?.topPaying ?? [],
-        mostPending: analytics?.customerIntelligence?.mostPending ?? [],
-        mostFrequent: analytics?.customerIntelligence?.mostFrequent ?? [],
-        avgOrderValueByCustomer: analytics?.customerIntelligence?.avgOrderValueByCustomer ?? [],
-      },
-      invoiceAging: analytics?.invoiceAging ?? [],
-      activityFeed: analytics?.activityFeed ?? [],
-      recommendations: analytics?.recommendations ?? [],
-    }),
-    [analytics],
-  );
-
-  const analyticsWithFallbackArrays = safeAnalytics as AnalyticsSummary & {
-    salesByMonth?: AnalyticsSummary["monthlyRevenue"];
-    customerGrowth?: AnalyticsSummary["monthlyGrowth"];
-    categoryBreakdown?: AnalyticsSummary["productAnalytics"]["byCategory"];
-    profitTrend?: AnalyticsSummary["monthlyProfitTrends"];
   };
-
-  const analyticsArrays = {
-    salesByMonth: analyticsWithFallbackArrays.salesByMonth ?? safeAnalytics.monthlyRevenue ?? [],
-    topProducts: safeAnalytics.topProducts ?? [],
-    customerGrowth: analyticsWithFallbackArrays.customerGrowth ?? safeAnalytics.monthlyGrowth ?? [],
-    categoryBreakdown:
-      analyticsWithFallbackArrays.categoryBreakdown ??
-      safeAnalytics.productAnalytics?.byCategory ??
-      [],
-    profitTrend: analyticsWithFallbackArrays.profitTrend ?? safeAnalytics.monthlyProfitTrends ?? [],
-  };
-
-  const revenue = useMemo(
-    () =>
-      mergeMonthlySeries(analyticsArrays.salesByMonth, safeAnalytics.monthlyPendingRevenue ?? []),
-    [analyticsArrays.salesByMonth, safeAnalytics.monthlyPendingRevenue],
-  );
-
-  const receivables = useMemo(
-    () =>
-      safeAnalytics.monthlyPendingRevenue?.filter(Boolean)?.map((entry) => ({
-        m: formatMonthLabel(entry?.month),
-        v: entry?.revenue || 0,
-      })),
-    [safeAnalytics.monthlyPendingRevenue],
-  );
-
-  const profitTrends = useMemo(
-    () =>
-      analyticsArrays.profitTrend?.filter(Boolean)?.map((entry) => ({
-        m: formatMonthLabel(entry?.month),
-        collected: entry?.collected ?? 0,
-        pending: entry?.pending ?? 0,
-        profit: entry?.profit ?? 0,
-      })),
-    [analyticsArrays.profitTrend],
-  );
-
-  const categoryRevenue = useMemo(
-    () =>
-      analyticsArrays.categoryBreakdown?.filter(Boolean)?.map((row) => ({
-        name: row?.category ?? "Unknown",
-        value: row?.revenue ?? 0,
-      })),
-    [analyticsArrays.categoryBreakdown],
-  );
-
-  const categoryBar = useMemo(
-    () =>
-      analyticsArrays.categoryBreakdown?.filter(Boolean)?.map((row) => ({
-        name: row?.category ?? "Unknown",
-        revenue: row?.revenue ?? 0,
-        profit: row?.profit ?? 0,
-      })),
-    [analyticsArrays.categoryBreakdown],
-  );
-
-  const predictions = safeAnalytics.smartPredictions?.length
-    ? safeAnalytics.smartPredictions
-    : (safeAnalytics.demandPredictions ?? []);
 
   return (
     <DashboardLayout title="Analytics">
-      <div className="space-y-6">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex flex-wrap gap-2">
-            {RANGE_OPTIONS?.filter(Boolean)?.map((option) => (
-              <Button
-                key={option?.value ?? "unknown"}
-                size="sm"
-                variant={range === option?.value ? "default" : "outline"}
-                onClick={() => option?.value && setRange(option.value)}
-              >
-                {option?.label ?? "Unknown"}
-              </Button>
-            ))}
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Button size="sm" variant="outline" onClick={() => exportAnalyticsCsv(safeAnalytics)}>
-              <Download className="h-4 w-4 mr-1" />
-              Export CSV
-            </Button>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div
+          role="group"
+          aria-label="When"
+          className="-mx-4 flex min-w-0 gap-2 overflow-x-auto px-4 [scrollbar-width:none] md:mx-0 md:flex-wrap md:px-0"
+        >
+          {PERIODS.map((item) => (
             <Button
-              size="sm"
-              variant="outline"
-              onClick={() => void exportAnalyticsPdf(safeAnalytics)}
+              key={item.value}
+              variant={period === item.value ? "default" : "outline"}
+              aria-pressed={period === item.value}
+              className="h-11 shrink-0 pointer-fine:h-9"
+              onClick={() => pick(() => setPeriod(item.value))}
             >
-              <FileText className="h-4 w-4 mr-1" />
-              Export PDF
+              {item.label}
             </Button>
-          </div>
+          ))}
         </div>
-
-        {range === "custom" && (
-          <div className="flex flex-wrap items-end gap-3 rounded-xl border p-4">
-            <div>
-              <label className="text-xs text-muted-foreground">Start date</label>
-              <Input
-                type="date"
-                value={customStart}
-                onChange={(event) => setCustomStart(event.target.value)}
-              />
-            </div>
-            <div>
-              <label className="text-xs text-muted-foreground">End date</label>
-              <Input
-                type="date"
-                value={customEnd}
-                onChange={(event) => setCustomEnd(event.target.value)}
-              />
-            </div>
-            <Button
-              size="sm"
-              onClick={() => void loadAnalytics()}
-              disabled={!customStart || !customEnd}
-            >
-              Apply
-            </Button>
-          </div>
-        )}
-
-        <p className="text-sm text-muted-foreground">
-          Showing:{" "}
-          <span className="font-medium text-foreground">
-            {safeAnalytics.dateRange?.label ?? "Unknown"}
-          </span>
+        <div className="flex gap-2">
+          <Button
+            variant="outline"
+            className="h-11 pointer-fine:h-9"
+            onClick={() => exportReportCsv(report, when)}
+          >
+            <Download aria-hidden /> Export
+          </Button>
+          <Button
+            variant="outline"
+            className="h-11 pointer-fine:h-9"
+            onClick={() => void makePdf()}
+          >
+            <FileText aria-hidden /> PDF
+          </Button>
+        </div>
+      </div>
+      {problem && (
+        <p role="alert" className="mt-2 text-sm font-medium text-destructive">
+          {problem}
         </p>
+      )}
+      {failed && (
+        <p role="status" className="mt-2 text-sm text-muted-foreground">
+          The connection is down. These are the last figures.
+        </p>
+      )}
+      {period === "custom" && (
+        <motion.div
+          initial={{ opacity: 0, y: -6 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.16, ease: "easeOut" }}
+          className="mt-3 grid max-w-md grid-cols-2 gap-3"
+        >
+          {(["from", "to"] as const).map((edge) => (
+            <label key={edge} className="text-sm font-medium">
+              {edge === "from" ? "From" : "To"}
+              <Input
+                type="date"
+                value={custom[edge]}
+                onChange={(event) =>
+                  pick(() => setCustom((current) => ({ ...current, [edge]: event.target.value })))
+                }
+                className="mt-1.5 h-11 px-2 text-base md:text-sm"
+              />
+            </label>
+          ))}
+        </motion.div>
+      )}
 
-        {error && (
-          <div className="rounded-2xl border border-destructive/20 bg-destructive/5 p-4 text-sm text-destructive">
-            {error}
+      <div className="mt-4 grid gap-4 lg:grid-cols-5">
+        <section
+          aria-label={name}
+          className="glass-card min-w-0 rounded-xl p-4 md:p-5 lg:col-span-3"
+        >
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="text-sm font-normal text-muted-foreground">
+                {picked ? picked.name : name}
+              </h2>
+              <p className="figure mt-1.5 text-3xl">
+                <Ticker text={formatCurrency((picked ?? report)[measure])} settled />
+              </p>
+              <p className="mt-1.5 text-sm text-muted-foreground">
+                {picked
+                  ? name
+                  : report.before
+                    ? changeText(report[measure], report.before[measure], report.before.label)
+                    : `From ${report.bills === 1 ? "1 bill" : `${report.bills} bills`}`}
+              </p>
+            </div>
+            <Segmented
+              label="What to show"
+              options={[
+                { value: "billed", label: "Sales" },
+                { value: "profit", label: "Profit" },
+              ]}
+              value={measure}
+              onChange={(next) => pick(() => setMeasure(next))}
+              className="w-44"
+            />
           </div>
-        )}
-
-        <div className="grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-5 max-lg:[&>*:last-child:nth-child(odd)]:col-span-2">
-          <StatCard
-            label="Collected revenue"
-            value={loading ? "…" : formatCurrency(safeAnalytics.revenueReceived ?? 0)}
-            icon={DollarSign}
-            accent="primary"
-          />
-          <StatCard
-            label="Pending revenue"
-            value={loading ? "…" : formatCurrency(safeAnalytics.pendingRevenue ?? 0)}
-            icon={TrendingUp}
-            accent="warning"
-          />
-          <StatCard
-            label="Total billed"
-            value={loading ? "…" : formatCurrency(safeAnalytics.totalBilled ?? 0)}
-            icon={ShoppingCart}
-            accent="emerald"
-          />
-          <StatCard
-            label="Profit"
-            value={loading ? "…" : formatCurrency(safeAnalytics.profit ?? 0)}
-            icon={Award}
-            accent="emerald"
-          />
-          <StatCard
-            label="Orders"
-            value={loading ? "…" : (safeAnalytics.totalOrders ?? 0).toLocaleString("en-IN")}
-            icon={ShoppingCart}
-            accent="primary"
-          />
-        </div>
-
-        {safeAnalytics.hasHistoricalInvoices && (
-          <div className="rounded-2xl border border-warning/20 bg-warning/5 p-4 flex items-center gap-3">
-            <AlertTriangle className="h-5 w-5 text-warning shrink-0" />
-            <p className="text-sm text-warning-foreground">
-              Some historical invoices in this period lack Cost Price data. Profit metrics reflect only transactions with recorded costs.
+          <div className="mt-4">
+            <ScrubBars
+              label={`${name}, ${when}`}
+              bars={report.bars.map((bar) => ({ ...bar, value: bar[measure] }))}
+              chosen={chosen}
+              onChoose={setChosen}
+              format={formatCurrency}
+            />
+          </div>
+          {measure === "profit" && report.noCost > 0 && (
+            <p className="mt-3 text-sm text-muted-foreground">
+              Leaves out {formatCurrency(report.noCost)} of sales that had no cost price.
             </p>
-          </div>
-        )}
-
-        <PageSection title="Profitability snapshot" description="Real profit analysis based on actual cost prices">
-          <div className="grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-4">
-            <StatCard
-              label="Total revenue"
-              value={loading ? "…" : formatCurrency(safeAnalytics.totalRevenue ?? 0)}
-              icon={DollarSign}
-              accent="primary"
-            />
-            <StatCard
-              label="Total cost"
-              value={loading ? "…" : formatCurrency(safeAnalytics.totalCost ?? 0)}
-              icon={TrendingUp}
-              accent="destructive"
-            />
-            <StatCard
-              label="Actual profit"
-              value={loading ? "…" : formatCurrency(safeAnalytics.profit ?? 0)}
-              icon={Award}
-              accent="emerald"
-            />
-            <StatCard
-              label="Profit margin"
-              value={loading ? "…" : `${safeAnalytics.profitMargin ?? 0}%`}
-              icon={TrendingUp}
-              accent="emerald"
-            />
-          </div>
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mt-4">
-            <StatCard
-              label="Today's profit"
-              value={loading ? "…" : formatCurrency(safeAnalytics.todayProfit ?? 0)}
-              icon={Clock}
-              accent="primary"
-            />
-            <StatCard
-              label="Weekly profit (7d)"
-              value={loading ? "…" : formatCurrency(safeAnalytics.weeklyProfit ?? 0)}
-              icon={Clock}
-              accent="warning"
-            />
-            <StatCard
-              label="Monthly profit (30d)"
-              value={loading ? "…" : formatCurrency(safeAnalytics.monthlyProfit ?? 0)}
-              icon={Calendar}
-              accent="emerald"
-            />
-          </div>
-        </PageSection>
-
-        <div className="grid lg:grid-cols-3 gap-6">
-          <PageSection
-            title="Cashflow chart"
-            description="Collected vs Pending by month"
-            className="lg:col-span-2"
-          >
-            <div className="h-80">
-              {revenue.length === 0 ? (
-                <EmptyState
-                  icon={TrendingUp}
-                  title="Start selling to unlock insights."
-                  description="Once you create your first invoice, this chart will begin showing sales momentum and cashflow."
-                />
-              ) : (
-                <ResponsiveContainer width="100%" height="100%">
-                  <LineChart data={revenue}>
-                    <CartesianGrid {...chartGrid} />
-                    <XAxis dataKey="m" {...chartAxis} />
-                    <YAxis {...chartMoneyAxis} />
-                    <Tooltip {...chartTooltip} />
-                    <Legend {...chartLegend} />
-                    <Line
-                      type="monotone"
-                      dataKey="collected"
-                      name="Collected"
-                      stroke={chartColor.collected}
-                      strokeWidth={2}
-                      dot={false}
-                      activeDot={{ r: 5 }}
-                    />
-                    <Line
-                      type="monotone"
-                      dataKey="pending"
-                      name="Pending"
-                      stroke={chartColor.pending}
-                      strokeWidth={2}
-                      dot={false}
-                      activeDot={{ r: 5 }}
-                    />
-                  </LineChart>
-                </ResponsiveContainer>
-              )}
+          )}
+          <details className="group mt-2">
+            <summary className="flex min-h-11 w-fit cursor-pointer list-none items-center text-sm text-muted-foreground underline underline-offset-4 [&::-webkit-details-marker]:hidden">
+              Show as a table
+            </summary>
+            <div className="max-h-64 overflow-y-auto">
+              <table className="w-full text-sm">
+                <thead className="text-left text-muted-foreground">
+                  <tr>
+                    <th className="py-1.5 font-normal">When</th>
+                    <th className="py-1.5 text-right font-normal">Billed</th>
+                    <th className="py-1.5 text-right font-normal">Profit</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {report.bars.map((bar) => (
+                    <tr key={bar.key} className="border-t border-border">
+                      <td className="py-1.5">{bar.name}</td>
+                      <td className="py-1.5 text-right">{formatCurrency(bar.billed)}</td>
+                      <td className="py-1.5 text-right">{formatCurrency(bar.profit)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
-          </PageSection>
+          </details>
+        </section>
 
-          <PageSection title="Outstanding receivables" description="Pending by invoice month">
-            <div className="h-80">
-              {receivables.length === 0 ? (
-                <EmptyState
-                  icon={TrendingUp}
-                  title="Start selling to unlock insights."
-                  description="Outstanding receivables will appear here once your invoice flow starts moving."
-                />
-              ) : (
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={receivables}>
-                    <CartesianGrid {...chartGrid} />
-                    <XAxis dataKey="m" {...chartAxis} />
-                    <YAxis {...chartMoneyAxis} />
-                    <Tooltip {...chartTooltip} />
-                    <Bar
-                      dataKey="v"
-                      name="Pending"
-                      fill={chartColor.pending}
-                      {...chartBar}
-                    />
-                  </BarChart>
-                </ResponsiveContainer>
-              )}
-            </div>
-          </PageSection>
-        </div>
+        <Card title="In this time" className="lg:col-span-2">
+          <dl className="text-[15px]">
+            {[
+              ["Money collected", formatCurrency(report.collected)],
+              [
+                measure === "billed" ? "Profit" : "Billed",
+                formatCurrency(measure === "billed" ? report.profit : report.billed),
+              ],
+              ["Bills", report.bills.toLocaleString("en-IN")],
+              [
+                "Average bill",
+                report.bills > 0 ? formatCurrency(report.billed / report.bills) : "None yet",
+              ],
+              ["Customers", report.customers.length.toLocaleString("en-IN")],
+              [
+                "Busiest hour",
+                busiest === null
+                  ? "Too few bills to say"
+                  : `${hourName(busiest)} to ${hourName((busiest + 1) % 24)}`,
+              ],
+            ].map(([term, value]) => (
+              <div
+                key={term}
+                className="flex min-h-12 items-center justify-between gap-4 border-t border-border first:border-t-0"
+              >
+                <dt className="text-muted-foreground">{term}</dt>
+                <dd className="text-right font-semibold">{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </Card>
 
-        <PageSection title="Profit trends" description="Revenue vs Profit vs Pending (monthly)">
-          <div className="h-80">
-            {profitTrends.length === 0 ? (
-              <EmptyState
-                icon={TrendingUp}
-                title="Start selling to unlock insights."
-                description="Profit trends will appear as your storefront starts generating revenue."
-              />
-            ) : (
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={profitTrends}>
-                  <CartesianGrid {...chartGrid} />
-                  <XAxis dataKey="m" {...chartAxis} />
-                  <YAxis {...chartMoneyAxis} />
-                  <Tooltip {...chartTooltip} />
-                  <Legend {...chartLegend} />
-                  <Bar dataKey="collected" name="Collected" fill={chartColor.collected} {...chartBar} />
-                  <Bar dataKey="pending" name="Pending" fill={chartColor.pending} {...chartBar} />
-                  <Bar dataKey="profit" name="Profit" fill={chartColor.profit} {...chartBar} />
-                </BarChart>
-              </ResponsiveContainer>
-            )}
-          </div>
-        </PageSection>
+        <Card
+          title={group === "products" ? "What earns the most" : "What sells the most"}
+          className="lg:col-span-3"
+          side={
+            <Segmented
+              label="Grouped by"
+              options={[
+                { value: "products", label: "Products" },
+                { value: "categories", label: "Categories" },
+              ]}
+              value={group}
+              onChange={setGroup}
+              className="w-52"
+            />
+          }
+        >
+          <RankList
+            key={group}
+            empty="Nothing sold in this time."
+            rows={report[group].map((item) => ({
+              id: item.id,
+              name: item.name,
+              detail:
+                group === "products" ? `${item.qty} sold` : `${formatCurrency(item.profit)} profit`,
+              value: formatCurrency(group === "products" ? item.profit : item.billed),
+              size: group === "products" ? item.profit : item.billed,
+            }))}
+          />
+        </Card>
 
-        <PageSection title="Product analytics" description="Category and product performance">
-          <Tabs defaultValue="category">
-            <TabsList className="mb-4 flex flex-wrap h-auto">
-              <TabsTrigger value="category">Category-wise</TabsTrigger>
-              <TabsTrigger value="product">Product-wise</TabsTrigger>
-              <TabsTrigger value="profitable">Most profitable</TabsTrigger>
-              <TabsTrigger value="low">Low performing</TabsTrigger>
-            </TabsList>
+        <Card title="Best customers" className="lg:col-span-2">
+          <RankList
+            empty="Nobody bought in this time."
+            rows={report.customers.map((item) => ({
+              id: item.id,
+              name: item.name,
+              detail: item.qty === 1 ? "1 bill" : `${item.qty} bills`,
+              value: formatCurrency(item.billed),
+              size: item.billed,
+            }))}
+          />
+        </Card>
 
-            <div className="grid lg:grid-cols-2 gap-6">
-              <TabsContent value="category" className="mt-0 space-y-4">
-                <div className="h-64">
-                  {categoryRevenue.length === 0 ? (
-                    <EmptyState
-                      icon={TrendingUp}
-                      title="Start selling to unlock insights."
-                      description="Category performance will appear as soon as your first sales start flowing in."
-                    />
-                  ) : (
-                    <ResponsiveContainer width="100%" height="100%">
-                      <BarChart data={categoryRevenue} layout="vertical" margin={{ left: 8 }}>
-                        <CartesianGrid {...chartGrid} vertical horizontal={false} />
-                        <XAxis type="number" {...chartMoneyAxis} width={undefined} />
-                        <YAxis type="category" dataKey="name" {...chartAxis} width={130} interval={0} />
-                        <Tooltip {...chartTooltip} />
-                        <Bar dataKey="value" name="Revenue" fill={chartColor.collected} {...chartBarHorizontal} />
-                      </BarChart>
-                    </ResponsiveContainer>
-                  )}
-                </div>
-                <ProductTable
-                  rows={safeAnalytics.productAnalytics?.byCategory ?? []}
-                  valueKey="revenue"
-                />
-              </TabsContent>
-
-              <TabsContent value="product" className="mt-0 space-y-4">
-                <div className="h-64">
-                  {categoryBar.length === 0 ? (
-                    <EmptyState
-                      icon={TrendingUp}
-                      title="Start selling to unlock insights."
-                      description="Your top products will appear here once the first sales roll in."
-                    />
-                  ) : (
-                    <ResponsiveContainer width="100%" height="100%">
-                      <BarChart data={categoryBar} layout="vertical" margin={{ left: 8 }}>
-                        <CartesianGrid {...chartGrid} vertical horizontal={false} />
-                        <XAxis type="number" {...chartMoneyAxis} width={undefined} />
-                        <YAxis type="category" dataKey="name" {...chartAxis} width={130} interval={0} />
-                        <Tooltip {...chartTooltip} />
-                        <Bar dataKey="revenue" name="Revenue" fill={chartColor.collected} {...chartBarHorizontal} />
-                      </BarChart>
-                    </ResponsiveContainer>
-                  )}
-                </div>
-                <ProductTable
-                  rows={safeAnalytics.productAnalytics?.byProduct ?? []}
-                  valueKey="revenue"
-                />
-              </TabsContent>
-
-              <TabsContent value="profitable" className="mt-0 lg:col-span-2">
-                <ProductTable
-                  rows={safeAnalytics.productAnalytics?.mostProfitable ?? []}
-                  valueKey="profit"
-                />
-              </TabsContent>
-
-              <TabsContent value="low" className="mt-0 lg:col-span-2">
-                <ProductTable
-                  rows={safeAnalytics.productAnalytics?.lowPerforming ?? []}
-                  valueKey="units"
-                />
-              </TabsContent>
-            </div>
-          </Tabs>
-        </PageSection>
-
-        <div className="grid lg:grid-cols-2 gap-6">
-          <PageSection
-            title="Customer intelligence"
-            description="Who pays, who owes, who buys often"
-          >
-            <Tabs defaultValue="paying">
-              <TabsList className="mb-4 flex flex-wrap h-auto">
-                <TabsTrigger value="paying">Top paying</TabsTrigger>
-                <TabsTrigger value="pending">Most pending</TabsTrigger>
-                <TabsTrigger value="frequent">Most frequent</TabsTrigger>
-                <TabsTrigger value="aov">Avg order value</TabsTrigger>
-              </TabsList>
-              <TabsContent value="paying">
-                <CustomerList
-                  rows={safeAnalytics.customerIntelligence?.topPaying ?? []}
-                  highlight="spent"
-                />
-              </TabsContent>
-              <TabsContent value="pending">
-                <CustomerList
-                  rows={safeAnalytics.customerIntelligence?.mostPending ?? []}
-                  highlight="pending"
-                />
-              </TabsContent>
-              <TabsContent value="frequent">
-                <CustomerList
-                  rows={safeAnalytics.customerIntelligence?.mostFrequent ?? []}
-                  highlight="orders"
-                />
-              </TabsContent>
-              <TabsContent value="aov">
-                <CustomerList
-                  rows={safeAnalytics.customerIntelligence?.avgOrderValueByCustomer ?? []}
-                  highlight="aov"
-                />
-              </TabsContent>
-            </Tabs>
-          </PageSection>
-
-          <PageSection title="Invoice aging" description="Pending amounts by age bucket">
-            <div className="h-64 mb-4">
-              {(safeAnalytics.invoiceAging ?? []).length === 0 ? (
-                <EmptyState
-                  icon={TrendingUp}
-                  title="Start selling to unlock insights."
-                  description="Aging summary will appear once you have paid and unpaid invoices in motion."
-                />
-              ) : (
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={safeAnalytics.invoiceAging ?? []}>
-                    <CartesianGrid {...chartGrid} />
-                    <XAxis dataKey="label" {...chartAxis} />
-                    <YAxis {...chartMoneyAxis} />
-                    <Tooltip {...chartTooltip} />
-                    <Bar dataKey="amount" name="Pending" fill={chartColor.pending} {...chartBar} />
-                  </BarChart>
-                </ResponsiveContainer>
-              )}
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              {safeAnalytics.invoiceAging?.filter(Boolean)?.map((bucket, index) => (
-                <div
-                  key={`${bucket?.label ?? "Unknown"}-${index}`}
-                  className="rounded-lg border p-3 text-sm"
-                >
-                  <div className="flex items-center gap-2 text-muted-foreground">
-                    <Clock className="h-4 w-4" />
-                    {bucket?.label ?? "Unknown"}
-                  </div>
-                  <p className="mt-1 font-semibold">{formatCurrency(bucket?.amount ?? 0)}</p>
-                  <p className="text-xs text-muted-foreground">{bucket?.count ?? 0} invoices</p>
-                </div>
-              ))}
-            </div>
-          </PageSection>
-        </div>
-
-        <PageSection title="Smart predictions" description="AI-powered business forecasts">
-          <div className="grid md:grid-cols-3 gap-4">
-            {predictions.length === 0 ? (
-              <EmptyState
-                icon={TrendingUp}
-                title="Start selling to unlock insights."
-                description="AI forecasts will appear as your business starts generating activity."
-              />
-            ) : (
-              predictions?.filter(Boolean)?.map((prediction, index) => {
-                const icons = [Package, TrendingUp, Users];
-                const Icon = icons[index % icons.length];
-                return (
-                  <div
-                    key={`${prediction?.title ?? "Unknown"}-${index}`}
-                    className="rounded-xl border p-4"
+        <Card
+          title="Not sold for a month"
+          className="lg:col-span-5"
+          side={
+            stuckValue > 0 && (
+              <span className="text-sm text-muted-foreground">
+                {formatCurrency(stuckValue)} on the shelf
+              </span>
+            )
+          }
+        >
+          {stuck.length === 0 ? (
+            <p className="py-6 text-muted-foreground">Everything in stock is selling.</p>
+          ) : (
+            <ul className="grid gap-x-8 md:grid-cols-2">
+              {stuck.slice(0, 8).map((item) => (
+                <li key={item.id} className="border-t border-border">
+                  <Link
+                    to="/inventory"
+                    search={{ open: item.id }}
+                    className="group -mx-2 flex min-h-12 items-center gap-3 rounded-md px-2 text-[15px] transition-colors hover:bg-accent"
                   >
-                    <div className="flex items-center gap-2 mb-2">
-                      <Icon className="h-4 w-4 text-primary" />
-                      <span className="text-xs font-medium text-muted-foreground">
-                        {prediction?.confidence ?? "Unknown"}
-                      </span>
-                    </div>
-                    <h4 className="font-semibold">{prediction?.title ?? "Unknown"}</h4>
-                    <p className="text-sm mt-1">{prediction?.forecast ?? "Unknown"}</p>
-                    <p className="text-xs text-muted-foreground mt-2">{prediction?.detail ?? ""}</p>
-                  </div>
-                );
-              })
-            )}
-          </div>
-        </PageSection>
-
-        <PageSection title="Top products">
-          <div className="space-y-3">
-            {analyticsArrays.topProducts.length === 0 ? (
-              <EmptyState
-                icon={TrendingUp}
-                title="Start selling to unlock insights."
-                description="Your top products will appear here once your first sales start rolling in."
-              />
-            ) : (
-              analyticsArrays.topProducts
-                ?.filter(Boolean)
-                ?.slice(0, 5)
-                ?.map((product, index) => (
-                  <div
-                    key={`${product?.id ?? "Unknown"}-${index}`}
-                    className="flex justify-between items-center p-3 border rounded-lg"
-                  >
-                    <span>
-                      {index + 1}. {product?.name ?? "Unknown"}
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-medium">{item.name}</span>
+                      <span className="text-sm text-muted-foreground">{item.stock} in stock</span>
                     </span>
-                    <span>{product?.sold ?? 0} sold</span>
-                    <span>{formatCurrency(product?.revenue ?? 0)}</span>
-                  </div>
-                ))
-            )}
-          </div>
-        </PageSection>
-
-        <PageSection title="AI insights">
-          <div className="rounded-xl p-5 bg-primary text-primary-foreground">
-            <div className="flex items-center gap-2 mb-2">
-              <Sparkles className="h-5 w-5" />
-              <span className="text-sm opacity-80">Live recommendations</span>
-            </div>
-            <h3 className="font-bold text-lg mb-2">
-              {safeAnalytics.recommendations?.[0] ??
-                "Insights will appear as your store accumulates sales data."}
-            </h3>
-            <p className="text-sm opacity-80">
-              {safeAnalytics.recommendations?.[1] ??
-                "Track inventory and invoices to unlock forecasts."}
-            </p>
-            <div className="mt-4 space-y-2">
-              {safeAnalytics.recommendations
-                ?.filter(Boolean)
-                ?.slice(2)
-                ?.map((item, index) => (
-                  <div key={`${item}-${index}`} className="bg-white/10 p-2 rounded-lg text-sm">
-                    {item}
-                  </div>
-                ))}
-            </div>
-          </div>
-        </PageSection>
+                    <span className="font-semibold">{formatCurrency(item.value)}</span>
+                    <ArrowRight
+                      className="h-3.5 w-3.5 text-muted-foreground transition-transform group-hover:translate-x-0.5"
+                      aria-hidden
+                    />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
       </div>
     </DashboardLayout>
   );
 }
+
+const Card = ({
+  title,
+  side,
+  className,
+  children,
+}: {
+  title: string;
+  side?: ReactNode;
+  className?: string;
+  children: ReactNode;
+}) => (
+  <section
+    aria-label={title}
+    className={cn("glass-card min-w-0 rounded-xl px-4 pb-3 pt-3 md:px-5", className)}
+  >
+    <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-3 gap-y-2">
+      <h2 className="text-[15px] font-semibold">{title}</h2>
+      {side}
+    </div>
+    {children}
+  </section>
+);
