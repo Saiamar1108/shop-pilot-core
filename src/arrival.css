@@ -4,7 +4,7 @@
  * --go is when the page behind it is revealed.
  */
 :root {
-  /* The two shapes of the logo, as in src/lib/logo-shape.ts */
+  /* The two wings of the logo, as in src/lib/logo-shape.ts */
   --plane-left: polygon(
     93.75% 6.25%,
     48.96% 20.83%,
@@ -23,25 +23,7 @@
     41.15% 74.52%,
     42.71% 61.46%
   );
-  --bill-left: polygon(
-    50% 8.333%,
-    20.83% 8.333%,
-    20.83% 85.42%,
-    28.12% 91.67%,
-    35.42% 85.42%,
-    42.71% 91.67%,
-    50% 85.42%
-  );
-  --bill-right: polygon(
-    50% 8.333%,
-    79.17% 8.333%,
-    79.17% 85.42%,
-    71.88% 91.67%,
-    64.58% 85.42%,
-    57.29% 91.67%,
-    50% 85.42%
-  );
-  --go: 2.35s;
+  --go: 2.8s;
   --logo-x: max(1rem, calc((100vw - 72rem) / 2 + 1.5rem));
   --logo-y: 0.75rem;
 }
@@ -69,43 +51,161 @@
   clip-path: polygon(0 0, 210% 0, 0 210%);
   animation: arrival-fold 0.6s cubic-bezier(0.7, 0, 0.2, 1) var(--go) forwards;
 }
-.arrival-sky {
+/*
+ * One sheet of paper, 200 by 280, white in front and orange behind, folded the way a
+ * real paper plane is: both corners in, both sides in, closed in half. Every flap
+ * turns around its own crease. It changes colour while it stands on edge, when neither
+ * side can be seen.
+ */
+.arrival-table {
   position: absolute;
-  left: 50%;
-  top: calc(50% - 1.5rem);
-  width: 0;
-  height: 0;
+  left: calc(50% - 100px);
+  top: calc(50% - 140px - 1.5rem);
+  width: 200px;
+  height: 280px;
+  perspective: 900px;
 }
 @media (width >= 48rem) {
-  .arrival-sky {
-    transform: scale(1.8);
+  .arrival-table {
+    transform: scale(1.35);
   }
 }
-.arrival-sky svg {
+.arrival-sheet,
+.arrival-side {
   position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: visible;
+  inset: 0;
+  transform-style: preserve-3d;
 }
-.arrival-trail {
+.arrival-sheet {
+  animation:
+    arrival-land 0.55s cubic-bezier(0.2, 0.9, 0.3, 1) both,
+    arrival-turn 1.3s ease-in-out 0.55s forwards,
+    arrival-gone 0.01s linear 1.93s forwards;
+}
+.arrival-side {
+  transform-origin: 100px 0;
+  animation: arrival-close 0.26s cubic-bezier(0.6, 0, 0.9, 0.6) 1.68s forwards;
+}
+.arrival-paper {
+  position: absolute;
+  inset: 0;
+  background: var(--front);
+}
+.arrival-paper svg {
+  position: absolute;
+  inset: 0;
   fill: none;
-  stroke: rgb(255 255 255 / 0.28);
-  stroke-width: 1.5;
-  stroke-dasharray: 100 100;
-  stroke-dashoffset: 100;
-  animation: arrival-trail 1.2s linear var(--start) both;
+  stroke: #18181b;
+  stroke-width: 7;
+  stroke-linecap: round;
 }
-.arrival-plane {
+.arrival-flap {
   position: absolute;
-  left: 0;
-  top: 0;
-  width: 36px;
-  height: 36px;
-  /* The logo points up and to the right. Turned, it points the way it flies. */
-  offset-rotate: auto 46deg;
-  offset-anchor: center;
-  animation: arrival-fly 1.2s cubic-bezier(0.35, 0, 0.35, 1) var(--start) both;
+  inset: 0;
+  transform-origin: 100px 0;
 }
+
+.arrival-side.is-left {
+  --front: #fff;
+  --back: #ff7a3d;
+  --tucked: #e2632a;
+  --close: 86deg;
+}
+.arrival-side.is-right {
+  --front: #ededf0;
+  --back: #f06a2d;
+  --tucked: #d2561f;
+  --close: -86deg;
+}
+/* What stays on the table, what the second fold lifts, and the corner of the first. */
+.is-left .arrival-middle {
+  clip-path: polygon(100px 0, 100px 252px, 75px 280px, 50px 252px, 25px 280px, 0 252px, 0 241.4px);
+}
+.is-left .arrival-wing {
+  clip-path: polygon(100.5px 0, 0 100px, 0 242px);
+}
+.is-left .arrival-corner {
+  clip-path: polygon(0 0, 100px 0, 0 100.5px);
+}
+.is-left .arrival-tuck {
+  clip-path: polygon(100px 0, 0 100px, 100px 100px);
+}
+.is-right .arrival-middle {
+  clip-path: polygon(
+    100px 0,
+    100px 252px,
+    125px 280px,
+    150px 252px,
+    175px 280px,
+    200px 252px,
+    200px 241.4px
+  );
+}
+/*
+ * Chrome loses a turning flap whose shape starts away from the edge of its own box, so
+ * the right-hand flaps have a box that starts at the middle of the sheet.
+ */
+.is-right .arrival-flap {
+  left: 100px;
+  transform-origin: 0 0;
+}
+.is-right .arrival-flap > * {
+  left: -100px;
+}
+.is-right .arrival-wing {
+  clip-path: polygon(0 0, 100px 100px, 100px 242px);
+}
+.is-right .arrival-corner {
+  clip-path: polygon(100px 0, 0 0, 100px 100.5px);
+}
+.is-right .arrival-tuck {
+  clip-path: polygon(100px 0, 200px 100px, 100px 100px);
+}
+
+/* The corner turns over, then rests as part of the sheet for the next fold. */
+.arrival-corner {
+  background: var(--front);
+  animation:
+    var(--turn) 0.4s cubic-bezier(0.45, 0, 0.3, 1) var(--first) both,
+    arrival-over 0.4s cubic-bezier(0.45, 0, 0.3, 1) var(--first) both,
+    arrival-gone 0.01s linear calc(var(--first) + 0.4s) forwards;
+}
+.arrival-tuck {
+  position: absolute;
+  inset: 0;
+  background: var(--tucked);
+  animation: arrival-shown 0.01s linear calc(var(--first) + 0.39s) both;
+}
+.arrival-wing {
+  animation: var(--turn) 0.4s cubic-bezier(0.45, 0, 0.3, 1) var(--second) both;
+}
+.arrival-wing .arrival-back {
+  position: absolute;
+  inset: 0;
+  background: var(--back);
+  animation: arrival-back 0.4s cubic-bezier(0.45, 0, 0.3, 1) var(--second) both;
+}
+.is-left {
+  --first: 0.55s;
+  --second: 1.1s;
+}
+.is-right {
+  --first: 0.68s;
+  --second: 1.23s;
+}
+.is-left .arrival-corner {
+  --turn: arrival-corner-left;
+}
+.is-right .arrival-corner {
+  --turn: arrival-corner-right;
+}
+.is-left .arrival-wing {
+  --turn: arrival-wing-left;
+}
+.is-right .arrival-wing {
+  --turn: arrival-wing-right;
+}
+
 .arrival-half {
   position: absolute;
   inset: 0;
@@ -134,8 +234,8 @@
   white-space: pre;
   opacity: 0;
   animation:
-    arrival-letter 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) calc(1.15s + var(--i) * 0.035s) forwards,
-    arrival-letter-out 0.26s ease-in calc(2.02s + var(--i) * 0.018s) forwards;
+    arrival-letter 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) calc(1.98s + var(--i) * 0.03s) forwards,
+    arrival-letter-out 0.26s ease-in calc(2.6s + var(--i) * 0.014s) forwards;
 }
 
 /* Ends exactly where the header's own logo is, which then takes over. */
@@ -149,30 +249,23 @@
   pointer-events: none;
   opacity: 0;
   --from: translate(calc(50vw - var(--logo-x) - 1rem), calc(50vh - var(--logo-y) - 2.5rem));
-  transform: var(--from) scale(0.6);
+  transform: var(--from) scale(6.2);
   animation:
-    arrival-mark-in 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.2) 0.8s forwards,
-    arrival-mark-home 0.62s cubic-bezier(0.6, -0.15, 0.2, 1) 2.22s forwards,
-    arrival-gone 0.01s linear 2.98s forwards;
+    arrival-mark-in 0.55s cubic-bezier(0.3, 0.9, 0.3, 1) 1.92s forwards,
+    arrival-mark-home 0.62s cubic-bezier(0.6, -0.15, 0.2, 1) 2.68s forwards,
+    arrival-gone 0.01s linear 3.42s forwards;
 }
-.arrival-mark .is-left {
-  animation:
-    arrival-left 1.3s 1s both,
-    arrival-ink 0.4s linear 2.45s forwards;
-}
-.arrival-mark .is-right {
-  animation:
-    arrival-right 1.3s 1s both,
-    arrival-key 0.4s linear 2.45s forwards;
-}
-.arrival-writing {
+/* Opens its wings pointing up, as it was folded, then leans into the logo. */
+.arrival-wings {
   position: absolute;
   inset: 0;
-  fill: none;
-  stroke: #18181b;
-  stroke-width: 2.6;
-  stroke-linecap: round;
-  animation: arrival-writing 0.95s linear 1.2s both;
+  animation: arrival-open 0.55s 1.92s both;
+}
+.arrival-mark .is-left {
+  animation: arrival-ink 0.4s linear 2.92s forwards;
+}
+.arrival-mark .is-right {
+  animation: arrival-key 0.4s linear 2.92s forwards;
 }
 .arrive-logo {
   animation: arrive-logo 0.01s linear calc(var(--go) + 0.5s) both;
@@ -227,9 +320,98 @@
   }
 }
 @keyframes arrival-mark-in {
+  from {
+    opacity: 1;
+  }
   to {
     opacity: 1;
     transform: var(--from) scale(4.5);
+  }
+}
+@keyframes arrival-open {
+  from {
+    transform: scaleX(0.04) rotate(-44deg);
+    animation-timing-function: cubic-bezier(0.2, 0.9, 0.3, 1);
+  }
+  50% {
+    transform: scaleX(1) rotate(-44deg);
+    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1.4);
+  }
+  to {
+    transform: scaleX(1) rotate(0deg);
+  }
+}
+@keyframes arrival-land {
+  from {
+    opacity: 0;
+    transform: translateY(46vh) rotateX(70deg) rotateZ(-24deg);
+  }
+  40% {
+    opacity: 1;
+  }
+  to {
+    transform: rotateX(24deg) rotateZ(-5deg);
+  }
+}
+@keyframes arrival-turn {
+  from {
+    transform: rotateX(24deg) rotateZ(-5deg);
+  }
+  50% {
+    transform: rotateX(30deg) rotateZ(5deg);
+  }
+  to {
+    transform: none;
+  }
+}
+@keyframes arrival-corner-left {
+  to {
+    transform: rotate3d(-1, 1, 0, 180deg);
+  }
+}
+@keyframes arrival-corner-right {
+  to {
+    transform: rotate3d(1, 1, 0, -180deg);
+  }
+}
+@keyframes arrival-wing-left {
+  to {
+    transform: rotate3d(-0.4142, 1, 0, 179deg);
+  }
+}
+@keyframes arrival-wing-right {
+  to {
+    transform: rotate3d(0.4142, 1, 0, -179deg);
+  }
+}
+@keyframes arrival-over {
+  0%,
+  50% {
+    background: var(--front);
+  }
+  50.01%,
+  100% {
+    background: var(--tucked);
+  }
+}
+@keyframes arrival-back {
+  0%,
+  50% {
+    opacity: 0;
+  }
+  50.01%,
+  100% {
+    opacity: 1;
+  }
+}
+@keyframes arrival-shown {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes arrival-close {
+  to {
+    transform: rotateY(var(--close));
   }
 }
 @keyframes arrival-mark-home {
@@ -248,34 +430,6 @@
     visibility: hidden;
   }
 }
-@keyframes arrival-left {
-  0%,
-  100% {
-    clip-path: var(--plane-left);
-    animation-timing-function: cubic-bezier(0.5, 0, 0.3, 1);
-  }
-  26% {
-    clip-path: var(--bill-left);
-  }
-  72% {
-    clip-path: var(--bill-left);
-    animation-timing-function: cubic-bezier(0.5, 0, 0.3, 1);
-  }
-}
-@keyframes arrival-right {
-  0%,
-  100% {
-    clip-path: var(--plane-right);
-    animation-timing-function: cubic-bezier(0.5, 0, 0.3, 1);
-  }
-  26% {
-    clip-path: var(--bill-right);
-  }
-  72% {
-    clip-path: var(--bill-right);
-    animation-timing-function: cubic-bezier(0.5, 0, 0.3, 1);
-  }
-}
 @keyframes arrival-ink {
   to {
     background: var(--foreground);
@@ -284,37 +438,6 @@
 @keyframes arrival-key {
   to {
     background: var(--key);
-  }
-}
-@keyframes arrival-writing {
-  0%,
-  100% {
-    opacity: 0;
-  }
-  20%,
-  75% {
-    opacity: 1;
-  }
-}
-@keyframes arrival-trail {
-  72% {
-    stroke-dashoffset: 0;
-  }
-  100% {
-    stroke-dashoffset: -100;
-  }
-}
-@keyframes arrival-fly {
-  from {
-    offset-distance: 0%;
-    opacity: 1;
-  }
-  90% {
-    opacity: 1;
-  }
-  to {
-    offset-distance: 100%;
-    opacity: 0;
   }
 }
 @keyframes arrive-logo {

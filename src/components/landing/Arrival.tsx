@@ -1,33 +1,40 @@
 import { type CSSProperties, useEffect } from "react";
-import { WRITING } from "@/lib/logo-shape";
 
 const SEEN = "sp_arrived";
-const LENGTH_MS = 3100;
+const LENGTH_MS = 3500;
 let playedAlready = false;
 
 // Runs while the page is still being read, so a returning visitor never sees a flash of it.
 export const SKIP_IF_SEEN = `try{if(sessionStorage.getItem("${SEEN}"))document.documentElement.dataset.arrived=""}catch(e){}`;
 
-/** Where each plane comes from, its curve to the middle, and how far along it already is. */
-const FLOCK = [
-  { d: "M-520 -300 C-300 -340 -240 60 -90 -60 S-20 -10 0 0", start: -0.36 },
-  { d: "M520 -380 C330 -200 260 -260 160 -90 S30 -20 0 0", start: -0.28 },
-  { d: "M-480 420 C-360 200 -160 330 -120 130 S-20 30 0 0", start: -0.22 },
-  { d: "M540 300 C340 380 280 60 150 110 S30 20 0 0", start: -0.32 },
-  { d: "M40 -560 C-120 -380 140 -260 30 -140 S0 -30 0 0", start: -0.16 },
-  { d: "M-60 560 C130 400 -90 300 60 170 S10 30 0 0", start: -0.26 },
-];
 const NAME = "ShopPilot AI";
 
-/** The two halves of the logo. Their shapes are in arrival.css. */
-const Halves = () => (
-  <>
-    <span className="arrival-half is-left" />
-    <span className="arrival-half is-right" />
-  </>
+/** What is printed on the bill. Each part of the sheet shows its own piece of it. */
+const Print = () => (
+  <svg viewBox="0 0 200 280">
+    <path d="M56 122H92M30 160H88M30 192H76M30 224H82M112 160H128M112 192H140M112 224H128" />
+  </svg>
 );
 
-/** Planes from every side become one bill, the name appears, and the logo flies to its place. */
+/** One half of the sheet, with the two flaps that fold in on it. */
+const Side = ({ side }: { side: "left" | "right" }) => (
+  <div className={`arrival-side is-${side}`}>
+    <div className="arrival-paper arrival-middle">
+      <Print />
+      <span className="arrival-tuck" />
+    </div>
+    <div className="arrival-flap arrival-wing">
+      <span className="arrival-paper">
+        <Print />
+      </span>
+      <span className="arrival-tuck" />
+      <span className="arrival-back" />
+    </div>
+    <div className="arrival-flap arrival-corner" />
+  </div>
+);
+
+/** A bill folds itself into the paper plane of the logo, which then flies to its place. */
 export function Arrival() {
   const skipped = playedAlready;
 
@@ -57,27 +64,11 @@ export function Arrival() {
   return (
     <div aria-hidden>
       <div className="arrival">
-        <div className="arrival-sky">
-          <svg>
-            {FLOCK.map(({ d, start }) => (
-              <path
-                key={d}
-                d={d}
-                pathLength={100}
-                className="arrival-trail"
-                style={{ "--start": `${start}s` } as CSSProperties}
-              />
-            ))}
-          </svg>
-          {FLOCK.map(({ d, start }) => (
-            <span
-              key={d}
-              className="arrival-plane"
-              style={{ offsetPath: `path("${d}")`, "--start": `${start}s` } as CSSProperties}
-            >
-              <Halves />
-            </span>
-          ))}
+        <div className="arrival-table">
+          <div className="arrival-sheet">
+            <Side side="left" />
+            <Side side="right" />
+          </div>
         </div>
         <p className="arrival-name">
           {[...NAME].map((letter, index) => (
@@ -88,11 +79,10 @@ export function Arrival() {
         </p>
       </div>
       <div className="arrival-mark">
-        <Halves />
-        <svg viewBox="0 0 48 48" className="arrival-writing">
-          <path d={WRITING.left} />
-          <path d={WRITING.right} />
-        </svg>
+        <div className="arrival-wings">
+          <span className="arrival-half is-left" />
+          <span className="arrival-half is-right" />
+        </div>
       </div>
     </div>
   );
