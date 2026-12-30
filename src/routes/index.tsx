@@ -1,11 +1,18 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { MotionConfig } from "framer-motion";
+import { type CSSProperties, useState } from "react";
+import { Arrival, SKIP_IF_SEEN } from "@/components/landing/Arrival";
 import { BillingDemo } from "@/components/landing/BillingDemo";
+import { Fills } from "@/components/landing/Fills";
+import { Journey } from "@/components/landing/Journey";
 import { ShopAfter } from "@/components/landing/ShopAfter";
+import { Talk } from "@/components/landing/Talk";
 import { useTryBilling } from "@/components/landing/use-try-billing";
-import { Brand } from "@/components/kit/Logo";
+import { Logo } from "@/components/kit/Logo";
+import { Finale } from "@/components/landing/Finale";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/AuthContext";
+import { cn } from "@/lib/utils";
 
 const TITLE = "ShopPilot AI — Say the order, and the bill is ready";
 const ABOUT =
@@ -19,17 +26,16 @@ export const Route = createFileRoute("/")({
       { property: "og:title", content: TITLE },
       { property: "og:description", content: ABOUT },
     ],
+    scripts: [{ children: SKIP_IF_SEEN }],
   }),
   component: LandingPage,
 });
 
-const MORE = [
+const HEADLINE = "Say the order, and the bill is ready";
+
+const PROMISES = [
   {
-    title: "It hears how you talk",
-    text: "“Do atta, ek namak” works as well as English. If a word could mean two things, it asks.",
-  },
-  {
-    title: "Bad internet does not cost you",
+    title: "Bad internet never bills twice",
     text: "If the connection drops while you bill, tap again. The same bill is never made twice.",
   },
   {
@@ -37,15 +43,11 @@ const MORE = [
     text: "One WhatsApp message covers everything a customer owes. You check it and press send.",
   },
   {
-    title: "Order before you run out",
-    text: "It shows what will finish first and writes the order to each supplier.",
-  },
-  {
-    title: "Ask your shop a question",
+    title: "Ask your shop anything",
     text: "Who owes me money? What sells the most? The answers come from your own bills.",
   },
   {
-    title: "Your records are yours",
+    title: "Your records stay yours",
     text: "Download every bill, product and customer as spreadsheets whenever you want.",
   },
 ];
@@ -53,17 +55,23 @@ const MORE = [
 function LandingPage() {
   const demo = useTryBilling();
   const { user } = useAuth();
+  const [pointed, setPointed] = useState(0);
+  const paid = demo.shop.bills.filter((bill) => bill.paid).length;
 
+  const big = "h-14 px-7 text-lg font-semibold";
   const buttons = user ? (
-    <Button variant="key" className="h-12 px-6 text-base font-semibold" asChild>
+    <Button className={cn(big, "bg-white text-[#18181b] hover:bg-white/90")} asChild>
       <Link to="/dashboard">Open your shop</Link>
     </Button>
   ) : (
     <>
-      <Button className="h-12 px-6 text-base font-semibold" asChild>
+      <Button className={cn(big, "bg-white text-[#18181b] hover:bg-white/90")} asChild>
         <Link to="/register">Create your shop</Link>
       </Button>
-      <Button variant="outline" className="h-12 bg-card px-6 text-base" asChild>
+      <Button
+        className={cn(big, "border-2 border-white bg-transparent text-white hover:bg-white/15")}
+        asChild
+      >
         <Link to="/login" search={{ demo: true }}>
           Open the demo shop
         </Link>
@@ -73,12 +81,21 @@ function LandingPage() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="min-h-screen bg-background">
-        <header className="sticky top-0 z-20 border-b border-border bg-background">
+      <Arrival />
+      {/* clip, not hidden: hidden would stop the header and the journey from sticking. */}
+      <div className="min-h-screen overflow-x-clip bg-background">
+        <header className="sticky top-0 z-20 bg-background">
           <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 px-4 md:h-16 md:px-6">
-            <Link to="/" className="flex min-h-11 items-center">
-              {/* It also flies when a visitor's bill is paid. */}
-              <Brand onFirstSight play={demo.shop.bills.filter((bill) => bill.paid).length} />
+            <Link
+              to="/"
+              onPointerEnter={() => setPointed((count) => count + 1)}
+              className="flex min-h-11 items-center gap-2.5"
+            >
+              <span className="arrive-logo">
+                {/* It also flies when a visitor's bill is paid. */}
+                <Logo play={paid + pointed} />
+              </span>
+              <span className="arrive-name text-base font-semibold">ShopPilot AI</span>
             </Link>
             {user ? (
               <Button className="h-11" asChild>
@@ -98,52 +115,74 @@ function LandingPage() {
         </header>
 
         <main>
-          <div className="mx-auto grid max-w-6xl gap-6 px-4 pb-14 pt-7 md:px-6 md:pb-20 md:pt-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,30rem)] lg:gap-14">
-            <div className="lg:sticky lg:top-32 lg:self-start lg:pt-14">
-              <h1 className="max-w-lg text-[2rem] font-semibold leading-[1.1] tracking-tight md:text-5xl">
-                Say the order, and the bill is ready
-              </h1>
-              <p className="mt-3 max-w-md text-muted-foreground md:mt-5 md:text-lg">
-                Billing, stock and dues for small shops. This is the real billing screen, so try it
-                here. No sign-up.
-              </p>
-              <div className="mt-8 hidden flex-wrap gap-3 lg:flex">{buttons}</div>
+          <div className="bg-[#c9400b] text-white">
+            <div className="mx-auto grid max-w-6xl gap-9 px-4 pb-16 pt-10 md:px-6 md:pb-24 md:pt-16 lg:min-h-[calc(100svh-4rem)] lg:grid-cols-[minmax(0,1fr)_minmax(0,28rem)] lg:items-start lg:gap-14">
+              <div className="lg:pt-8">
+                <h1 className="text-[3.1rem] font-semibold leading-[0.98] tracking-[-0.04em] sm:text-7xl lg:text-[5.4rem]">
+                  <span className="sr-only">{HEADLINE}</span>
+                  <span aria-hidden>
+                    {HEADLINE.split(" ").map((word, index) => (
+                      <span key={index}>
+                        <span className="arrive-word">
+                          <span style={{ "--i": index } as CSSProperties}>{word}</span>
+                        </span>{" "}
+                      </span>
+                    ))}
+                  </span>
+                </h1>
+                <p className="arrive-soft mt-5 max-w-md text-lg leading-snug md:mt-7 md:text-xl">
+                  Billing, stock and dues for small shops. This is the real billing screen, so go
+                  ahead and use it.
+                </p>
+                <div className="arrive-soft mt-8 hidden flex-wrap gap-3 lg:flex">{buttons}</div>
+              </div>
+              <div className="arrive-card">
+                <BillingDemo demo={demo} playsAfter={700} />
+              </div>
+              <div className="flex flex-col gap-3 sm:flex-row lg:hidden">{buttons}</div>
             </div>
-            <BillingDemo demo={demo} />
-            <div className="flex flex-col gap-3 sm:flex-row lg:hidden">{buttons}</div>
           </div>
 
           <ShopAfter demo={demo} />
+          <Journey />
+          <Talk />
 
-          <section aria-labelledby="more" className="mx-auto max-w-6xl px-4 py-14 md:px-6 md:py-20">
-            <h2 id="more" className="text-2xl font-semibold leading-tight md:text-3xl">
-              Made for a busy counter
-            </h2>
-            <dl className="mt-6 grid gap-x-14 md:mt-8 md:grid-cols-2">
-              {MORE.map((item) => (
-                <div key={item.title} className="border-t border-border py-5">
-                  <dt className="font-semibold">{item.title}</dt>
-                  <dd className="mt-1 max-w-prose text-muted-foreground">{item.text}</dd>
-                </div>
-              ))}
-            </dl>
-          </section>
-
-          <section className="border-t border-border">
-            <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-14 md:flex-row md:items-center md:justify-between md:px-6">
-              <h2 className="max-w-md text-2xl font-semibold leading-tight">
-                {user ? "Your shop is waiting" : "Set up your shop, or look around ours first"}
+          <section aria-labelledby="promises" className="bg-[#18181b] text-white">
+            <div className="mx-auto max-w-6xl px-4 py-20 md:px-6 md:py-32">
+              <h2 id="promises" className="text-lg text-white/70">
+                Made for a busy counter
               </h2>
-              <div className="flex flex-col gap-3 sm:flex-row">{buttons}</div>
+              <dl className="mt-8 space-y-14 md:mt-12 md:space-y-24">
+                {PROMISES.map((item) => (
+                  <div key={item.title}>
+                    <dt className="text-balance text-[2.5rem] font-semibold leading-none tracking-[-0.03em] md:text-7xl">
+                      <Fills outline="[-webkit-text-stroke:1px_rgb(255_255_255/0.5)]">
+                        {item.title}
+                      </Fills>
+                    </dt>
+                    <dd className="mt-4 max-w-md text-white/75 md:text-lg">{item.text}</dd>
+                  </div>
+                ))}
+              </dl>
             </div>
           </section>
-        </main>
 
-        <footer className="border-t border-border">
-          <p className="mx-auto max-w-6xl px-4 py-6 text-sm text-muted-foreground md:px-6">
-            ShopPilot AI. The names and amounts on this page are samples.
-          </p>
-        </footer>
+          <section aria-labelledby="start" className="overflow-hidden bg-[#c9400b] text-white">
+            <div className="mx-auto max-w-6xl px-4 pt-20 md:px-6 md:pt-32">
+              <h2
+                id="start"
+                className="max-w-2xl text-4xl font-semibold leading-[1.02] tracking-[-0.03em] md:text-6xl"
+              >
+                {user ? "Your shop is waiting" : "The next customer is already at the counter"}
+              </h2>
+              <div className="mt-8 flex flex-col gap-3 sm:flex-row">{buttons}</div>
+            </div>
+            <Finale />
+            <p className="mx-auto max-w-6xl px-4 pb-6 text-sm md:px-6">
+              The names and amounts on this page are samples.
+            </p>
+          </section>
+        </main>
       </div>
     </MotionConfig>
   );

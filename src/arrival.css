@@ -1,0 +1,353 @@
+/*
+ * The landing page's entrance. It is all CSS, so it plays from the very first paint,
+ * before any script has arrived, and every part keeps the same time on a slow phone.
+ * --go is when the page behind it is revealed.
+ */
+:root {
+  /* The two shapes of the logo, as in src/lib/logo-shape.ts */
+  --plane-left: polygon(
+    93.75% 6.25%,
+    48.96% 20.83%,
+    4.167% 35.42%,
+    8.5% 48.15%,
+    21.88% 46.88%,
+    26.21% 59.6%,
+    39.58% 58.33%
+  );
+  --plane-right: polygon(
+    93.75% 6.25%,
+    79.17% 51.04%,
+    64.58% 95.83%,
+    52.08% 91.71%,
+    53.65% 78.65%,
+    41.15% 74.52%,
+    42.71% 61.46%
+  );
+  --bill-left: polygon(
+    50% 8.333%,
+    20.83% 8.333%,
+    20.83% 85.42%,
+    28.12% 91.67%,
+    35.42% 85.42%,
+    42.71% 91.67%,
+    50% 85.42%
+  );
+  --bill-right: polygon(
+    50% 8.333%,
+    79.17% 8.333%,
+    79.17% 85.42%,
+    71.88% 91.67%,
+    64.58% 85.42%,
+    57.29% 91.67%,
+    50% 85.42%
+  );
+  --go: 2.35s;
+  --logo-x: max(1rem, calc((100vw - 72rem) / 2 + 1.5rem));
+  --logo-y: 0.75rem;
+}
+@media (width >= 48rem) {
+  :root {
+    --logo-x: max(1.5rem, calc((100vw - 72rem) / 2 + 1.5rem));
+    --logo-y: 1rem;
+  }
+}
+:root[data-arrived] {
+  --go: 0s;
+}
+:root[data-arrived] .arrival,
+:root[data-arrived] .arrival-mark {
+  display: none;
+}
+
+.arrival {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: #18181b;
+  color: #fff;
+  /* The sheet folds away towards the logo's place in the header. */
+  clip-path: polygon(0 0, 210% 0, 0 210%);
+  animation: arrival-fold 0.6s cubic-bezier(0.7, 0, 0.2, 1) var(--go) forwards;
+}
+.arrival-sky {
+  position: absolute;
+  left: 50%;
+  top: calc(50% - 1.5rem);
+  width: 0;
+  height: 0;
+}
+@media (width >= 48rem) {
+  .arrival-sky {
+    transform: scale(1.8);
+  }
+}
+.arrival-sky svg {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+}
+.arrival-trail {
+  fill: none;
+  stroke: rgb(255 255 255 / 0.28);
+  stroke-width: 1.5;
+  stroke-dasharray: 100 100;
+  stroke-dashoffset: 100;
+  animation: arrival-trail 1.2s linear var(--start) both;
+}
+.arrival-plane {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 36px;
+  height: 36px;
+  /* The logo points up and to the right. Turned, it points the way it flies. */
+  offset-rotate: auto 46deg;
+  offset-anchor: center;
+  animation: arrival-fly 1.2s cubic-bezier(0.35, 0, 0.35, 1) var(--start) both;
+}
+.arrival-half {
+  position: absolute;
+  inset: 0;
+}
+.arrival-half.is-left {
+  background: #fff;
+  clip-path: var(--plane-left);
+}
+.arrival-half.is-right {
+  background: #ff7a3d;
+  clip-path: var(--plane-right);
+}
+.arrival-name {
+  position: absolute;
+  inset-inline: 0;
+  top: calc(50% + clamp(4.75rem, 13vw, 6.5rem));
+  text-align: center;
+  font-size: clamp(2.25rem, 9vw, 4.5rem);
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1;
+  white-space: pre;
+}
+.arrival-name span {
+  display: inline-block;
+  white-space: pre;
+  opacity: 0;
+  animation:
+    arrival-letter 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) calc(1.15s + var(--i) * 0.035s) forwards,
+    arrival-letter-out 0.26s ease-in calc(2.02s + var(--i) * 0.018s) forwards;
+}
+
+/* Ends exactly where the header's own logo is, which then takes over. */
+.arrival-mark {
+  position: fixed;
+  z-index: 61;
+  left: var(--logo-x);
+  top: var(--logo-y);
+  width: 2rem;
+  height: 2rem;
+  pointer-events: none;
+  opacity: 0;
+  --from: translate(calc(50vw - var(--logo-x) - 1rem), calc(50vh - var(--logo-y) - 2.5rem));
+  transform: var(--from) scale(0.6);
+  animation:
+    arrival-mark-in 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.2) 0.8s forwards,
+    arrival-mark-home 0.62s cubic-bezier(0.6, -0.15, 0.2, 1) 2.22s forwards,
+    arrival-gone 0.01s linear 2.98s forwards;
+}
+.arrival-mark .is-left {
+  animation:
+    arrival-left 1.3s 1s both,
+    arrival-ink 0.4s linear 2.45s forwards;
+}
+.arrival-mark .is-right {
+  animation:
+    arrival-right 1.3s 1s both,
+    arrival-key 0.4s linear 2.45s forwards;
+}
+.arrival-writing {
+  position: absolute;
+  inset: 0;
+  fill: none;
+  stroke: #18181b;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  animation: arrival-writing 0.95s linear 1.2s both;
+}
+.arrive-logo {
+  animation: arrive-logo 0.01s linear calc(var(--go) + 0.5s) both;
+}
+.arrive-name {
+  animation: arrive-name 0.4s ease-out calc(var(--go) + 0.4s) both;
+}
+
+/* The hero's words rise out of their own line, once. */
+.arrive-word {
+  display: inline-block;
+  overflow: hidden;
+  vertical-align: bottom;
+  padding-bottom: 0.12em;
+  margin-bottom: -0.12em;
+}
+.arrive-word > span {
+  display: inline-block;
+  animation: arrive-word 0.6s cubic-bezier(0.2, 0.8, 0.2, 1)
+    calc(var(--go) + 0.12s + var(--i) * 0.045s) both;
+}
+.arrive-soft {
+  animation: arrive-name 0.5s ease-out calc(var(--go) + 0.5s) both;
+}
+.arrive-card {
+  animation: arrive-card 0.75s cubic-bezier(0.2, 0.85, 0.25, 1) calc(var(--go) + 0.15s) both;
+}
+
+@keyframes arrival-fold {
+  to {
+    clip-path: polygon(0 0, 0 0, 0 0);
+    visibility: hidden;
+  }
+}
+@keyframes arrival-letter {
+  from {
+    opacity: 0;
+    transform: translateY(0.35em);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes arrival-letter-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: translate(-0.2em, -0.3em);
+  }
+}
+@keyframes arrival-mark-in {
+  to {
+    opacity: 1;
+    transform: var(--from) scale(4.5);
+  }
+}
+@keyframes arrival-mark-home {
+  from {
+    opacity: 1;
+    transform: var(--from) scale(4.5);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes arrival-gone {
+  to {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+@keyframes arrival-left {
+  0%,
+  100% {
+    clip-path: var(--plane-left);
+    animation-timing-function: cubic-bezier(0.5, 0, 0.3, 1);
+  }
+  26% {
+    clip-path: var(--bill-left);
+  }
+  72% {
+    clip-path: var(--bill-left);
+    animation-timing-function: cubic-bezier(0.5, 0, 0.3, 1);
+  }
+}
+@keyframes arrival-right {
+  0%,
+  100% {
+    clip-path: var(--plane-right);
+    animation-timing-function: cubic-bezier(0.5, 0, 0.3, 1);
+  }
+  26% {
+    clip-path: var(--bill-right);
+  }
+  72% {
+    clip-path: var(--bill-right);
+    animation-timing-function: cubic-bezier(0.5, 0, 0.3, 1);
+  }
+}
+@keyframes arrival-ink {
+  to {
+    background: var(--foreground);
+  }
+}
+@keyframes arrival-key {
+  to {
+    background: var(--key);
+  }
+}
+@keyframes arrival-writing {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  20%,
+  75% {
+    opacity: 1;
+  }
+}
+@keyframes arrival-trail {
+  72% {
+    stroke-dashoffset: 0;
+  }
+  100% {
+    stroke-dashoffset: -100;
+  }
+}
+@keyframes arrival-fly {
+  from {
+    offset-distance: 0%;
+    opacity: 1;
+  }
+  90% {
+    opacity: 1;
+  }
+  to {
+    offset-distance: 100%;
+    opacity: 0;
+  }
+}
+@keyframes arrive-logo {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes arrive-name {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes arrive-word {
+  from {
+    transform: translateY(110%);
+  }
+}
+@keyframes arrive-card {
+  from {
+    transform: translateY(4rem) rotate(2.5deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .arrival,
+  .arrival-mark {
+    display: none;
+  }
+  .arrive-logo,
+  .arrive-name,
+  .arrive-word > span,
+  .arrive-soft,
+  .arrive-card {
+    animation: none;
+  }
+}

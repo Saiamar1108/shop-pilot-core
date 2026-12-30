@@ -1,4 +1,4 @@
-import { motion } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
 import { useEffect, useRef } from "react";
 import type { TryBilling } from "@/components/landing/use-try-billing";
 import { BillLines } from "@/components/billing/BillLines";
@@ -14,7 +14,7 @@ import { EXAMPLES, QUICK } from "@/lib/sample-shop";
 const HEADER_HEIGHT = 56;
 
 /** The app's billing screen, working on a shop that exists only in this browser tab. */
-export function BillingDemo({ demo }: { demo: TryBilling }) {
+export function BillingDemo({ demo, playsAfter }: { demo: TryBilling; playsAfter: number }) {
   const { invoice, paid, lines, customer, question, speech } = demo;
   const total = billTotal(lines);
   const card = useRef<HTMLElement>(null);
@@ -29,6 +29,33 @@ export function BillingDemo({ demo }: { demo: TryBilling }) {
     if (top < HEADER_HEIGHT) card.current?.scrollIntoView({ block: "start", behavior: "smooth" });
   }, [stage]);
   const example = EXAMPLES[demo.bills % EXAMPLES.length];
+
+  // The first example plays by itself once the card is properly in view, and only if
+  // the visitor has not started already.
+  const touched = useRef(false);
+  const start = useRef(() => {});
+  start.current = () => {
+    if (touched.current || demo.typed || lines.length || invoice || speech.listening) return;
+    touched.current = true;
+    demo.play(example);
+  };
+  const still = useReducedMotion();
+  useEffect(() => {
+    if (still || !card.current) return;
+    let timer: ReturnType<typeof setTimeout>;
+    const watcher = new IntersectionObserver(
+      ([entry]) => {
+        clearTimeout(timer);
+        if (entry.isIntersecting) timer = setTimeout(() => start.current(), playsAfter);
+      },
+      { threshold: 0.6 },
+    );
+    watcher.observe(card.current);
+    return () => {
+      clearTimeout(timer);
+      watcher.disconnect();
+    };
+  }, [still, playsAfter]);
   const link = invoice
     ? buildUpiPaymentUrl({
         upiId: "freshmart@example", // no bank uses "example", so nobody can be paid by mistake
@@ -43,7 +70,9 @@ export function BillingDemo({ demo }: { demo: TryBilling }) {
       ref={card}
       id="try"
       aria-label="Try billing"
-      className="flex min-h-[31rem] scroll-mt-20 flex-col rounded-2xl border border-border bg-card shadow-lg"
+      onPointerDown={() => (touched.current = true)}
+      onFocus={() => (touched.current = true)}
+      className="flex min-h-[31rem] scroll-mt-20 flex-col rounded-2xl bg-card text-card-foreground shadow-lg"
     >
       <div className="border-b border-border p-4">
         <OrderBox

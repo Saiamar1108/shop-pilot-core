@@ -59,3 +59,19 @@ test("someone who already owes money has the new bill added to it", async () => 
   assert.equal(debts.find((debt) => debt.id === "sneha").amount, before + 28);
   assert.equal(debts.filter((debt) => debt.id === "sneha").length, 1);
 });
+
+test("every phrase to tap on the landing page is understood", async () => {
+  const expected = [
+    [null, { atta: 2, salt: 1 }, null],
+    ["Sneha Patel", { oil: 3, maggi: 1 }, null],
+    [null, { onion: 4 }, null],
+    ["Arjun Reddy", { tea: 1 }, "do doodh"],
+  ];
+  assert.equal(sample.PHRASES.length, expected.length);
+  for (const [index, [who, items, asks]] of expected.entries()) {
+    const { order, lines, questions } = await hear(sample.PHRASES[index]);
+    assert.equal(order.customerName, who, sample.PHRASES[index]);
+    assert.deepEqual(Object.fromEntries(lines.map((line) => [line.productId, line.qty])), items);
+    assert.equal(questions[0]?.said ?? null, asks);
+  }
+});

@@ -5,6 +5,14 @@ import { billTotal, type BillLine } from "@/lib/bill";
 // real before signing up. It uses the same names and prices as the demo shop.
 export const EXAMPLES = ["Rahul, two atta, one salt, five Maggi", "Priya, two milk, three onion"];
 
+/** Ways people really say an order. The last one is unclear on purpose. */
+export const PHRASES = [
+  "do atta, ek namak",
+  "Sneha, teen tel, ek Maggi",
+  "char pyaz",
+  "Arjun, ek chai, do doodh",
+];
+
 /** Products to tap, by the names people use for them. */
 export const QUICK: Array<[id: string, name: string]> = [
   ["maggi", "Maggi"],
