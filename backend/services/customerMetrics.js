@@ -53,13 +53,19 @@ function getFavoriteProduct(invoices) {
   return favorite;
 }
 
-async function calculateCustomerMetrics(customerId) {
-  const customer = await Customer.findById(customerId).select("createdAt lastOrder").lean();
-  const invoices = await Invoice.find({ customer: customerId })
-    .select("lineItems status total amount paidAmount pendingAmount paidAt createdAt")
-    .sort({ createdAt: 1 })
-    .lean();
+const INVOICE_FIELDS =
+  "customer lineItems.productName lineItems.quantity lineItems.lineTotal status total amount paidAmount pendingAmount paidAt createdAt";
 
+async function calculateCustomerMetrics(customerId) {
+  const [customer, invoices] = await Promise.all([
+    Customer.findById(customerId).select("createdAt lastOrder").lean(),
+    Invoice.find({ customer: customerId }).select(INVOICE_FIELDS).sort({ createdAt: 1 }).lean(),
+  ]);
+  return summarize(customer, invoices);
+}
+
+// `invoices` are one customer's, oldest first.
+function summarize(customer, invoices) {
   const totalPurchases = invoices.length;
   const totalBilled = roundCurrency(
     invoices.reduce((sum, invoice) => sum + Number(invoice.total ?? invoice.amount ?? 0), 0),
@@ -109,16 +115,38 @@ async function recalculateCustomerMetrics(customerId) {
   );
 }
 
-async function recalculateAllCustomerMetrics(filter = {}) {
-  const customers = await Customer.find(filter).select("_id").lean();
-  const results = await Promise.allSettled(
-    customers.map((customer) => recalculateCustomerMetrics(customer._id)),
-  );
-  const rejected = results.filter((result) => result.status === "rejected");
+const same = (a, b) =>
+  a instanceof Date || b instanceof Date ? +new Date(a) === +new Date(b) : a === b;
 
-  if (rejected.length) {
-    console.warn(`Skipped customer metric recalculation for ${rejected.length} customer(s).`);
+// Reads everything at once and saves only what changed. Going customer by customer
+// took over ten seconds on a small server. Pass a shop to leave the others alone.
+async function recalculateAllCustomerMetrics(filter = {}) {
+  const customers = await Customer.find(filter).select("-orderHistory").lean();
+  const invoices = await Invoice.find({ customer: { $in: customers.map(({ _id }) => _id) } })
+    .select(INVOICE_FIELDS)
+    .sort({ createdAt: 1 })
+    .lean();
+
+  const byCustomer = new Map();
+  for (const invoice of invoices) {
+    const key = String(invoice.customer);
+    if (!byCustomer.has(key)) byCustomer.set(key, []);
+    byCustomer.get(key).push(invoice);
   }
+
+  const updates = [];
+  for (const customer of customers) {
+    const metrics = summarize(customer, byCustomer.get(String(customer._id)) || []);
+    const changed = Object.entries(metrics).filter(
+      ([field, value]) => field in Customer.schema.paths && !same(customer[field], value),
+    );
+    if (changed.length) {
+      updates.push({
+        updateOne: { filter: { _id: customer._id }, update: { $set: Object.fromEntries(changed) } },
+      });
+    }
+  }
+  if (updates.length) await Customer.bulkWrite(updates, { ordered: false });
 }
 
 module.exports = {

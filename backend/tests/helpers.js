@@ -134,7 +134,8 @@ async function startApi({ prepare } = {}) {
       request(method, url, { token: response.body.data.accessToken, body });
   }
 
-  return { createShop, login, request, stop };
+  const mongoUri = mongo.getUri("shoppilot-test");
+  return { createShop, login, request, stop, mongoUri };
 }
 
 module.exports = { backendDir, startApi };

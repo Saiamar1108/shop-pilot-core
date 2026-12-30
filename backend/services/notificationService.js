@@ -59,6 +59,32 @@ async function createNotification({ type, message, relatedId = "", key = null, s
   });
 }
 
+// Saves only alerts that are new or say something different, in one go. An alert
+// that was read stays read until then.
+async function saveAlerts(shopId, alerts) {
+  const saved = await Notification.find({ shopId, key: { $in: alerts.map(({ key }) => key) } })
+    .select("key message")
+    .lean();
+  const messages = new Map(saved.map(({ key, message }) => [key, message]));
+  const updates = alerts
+    .filter(({ key, message }) => messages.get(key) !== message)
+    .map(({ key, ...alert }) => ({
+      updateOne: {
+        filter: { key, shopId },
+        update: { $set: { ...alert, read: false } },
+        upsert: true,
+      },
+    }));
+  if (!updates.length) return;
+
+  try {
+    await Notification.bulkWrite(updates, { ordered: false });
+  } catch (error) {
+    // Two pages asking at the same moment can both add the same alert. One is enough.
+    if (error.code !== 11000) throw error;
+  }
+}
+
 async function syncSystemNotifications(shopId) {
   if (!shopId) return;
 
@@ -85,14 +111,15 @@ async function syncSystemNotifications(shopId) {
       .lean(),
   ]);
 
+  const alerts = [];
+
   // LOW STOCK ALERTS
   for (const product of lowStockProducts) {
-    await createNotification({
+    alerts.push({
       type: "low_stock",
       message: `Low stock: ${product.name} only ${product.stock} left`,
       relatedId: String(product._id),
       key: `low-stock-${String(product._id)}`,
-      shopId,
     });
   }
 
@@ -105,30 +132,27 @@ async function syncSystemNotifications(shopId) {
 
     if (daysUntilExpiry < 0) {
       // Expired
-      await createNotification({
+      alerts.push({
         type: "product_expired",
         message: `${product.name} expired ${Math.abs(daysUntilExpiry)} days ago (${product.stock} units)`,
         relatedId: String(product._id),
         key: `expired-${String(product._id)}`,
-        shopId,
       });
     } else if (daysUntilExpiry <= 7) {
       // Expiring soon
-      await createNotification({
+      alerts.push({
         type: "product_expiring_soon",
         message: `${product.name} expires in ${daysUntilExpiry} days (${product.stock} units)`,
         relatedId: String(product._id),
         key: `expiring-soon-${String(product._id)}`,
-        shopId,
       });
     } else if (daysUntilExpiry <= 30) {
       // Expiring in 30 days
-      await createNotification({
+      alerts.push({
         type: "product_expiring",
         message: `${product.name} expires in ${daysUntilExpiry} days (${product.stock} units)`,
         relatedId: String(product._id),
         key: `expiring-${String(product._id)}`,
-        shopId,
       });
     }
   }
@@ -142,17 +166,17 @@ async function syncSystemNotifications(shopId) {
     // Skip fresh invoices (< 7 days)
     if (daysPending <= 7) continue;
 
-    await createNotification({
+    alerts.push({
       type: "pending_payment",
       message: `${invoice.customerName} has ₹${Math.round(
         getOutstandingAmount(invoice),
       ).toLocaleString("en-IN")} pending for ${daysPending} days`,
       relatedId: String(invoice.invoiceNumber || invoice._id),
       key: `pending-payment-${String(invoice._id)}`,
-      shopId,
     });
   }
 
+  await saveAlerts(shopId, alerts);
   await syncInvoiceReminders(shopId);
 }
 

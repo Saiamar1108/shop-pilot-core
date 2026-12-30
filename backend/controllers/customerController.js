@@ -70,7 +70,7 @@ exports.getCustomers = asyncHandler(async (req, res) => {
   const status = typeof req.query.status === "string" ? req.query.status : "";
   const filters = [{ shopId: req.shopId }];
 
-  await recalculateAllCustomerMetrics();
+  await recalculateAllCustomerMetrics({ shopId: req.shopId });
 
   if (status) {
     filters.push({
