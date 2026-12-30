@@ -12,9 +12,10 @@ import { buildUpiPaymentUrl } from "@/lib/invoice";
 import { EXAMPLES, QUICK } from "@/lib/sample-shop";
 
 const HEADER_HEIGHT = 56;
+const PAUSE_MS = 500;
 
 /** The app's billing screen, working on a shop that exists only in this browser tab. */
-export function BillingDemo({ demo, playsAfter }: { demo: TryBilling; playsAfter: number }) {
+export function BillingDemo({ demo }: { demo: TryBilling }) {
   const { invoice, paid, lines, customer, question, speech } = demo;
   const total = billTotal(lines);
   const card = useRef<HTMLElement>(null);
@@ -43,10 +44,15 @@ export function BillingDemo({ demo, playsAfter }: { demo: TryBilling; playsAfter
   useEffect(() => {
     if (still || !card.current) return;
     let timer: ReturnType<typeof setTimeout>;
+    const begin = () => {
+      // Not behind the entrance, where nobody would see it.
+      if ("arrived" in document.documentElement.dataset) start.current();
+      else timer = setTimeout(begin, PAUSE_MS);
+    };
     const watcher = new IntersectionObserver(
       ([entry]) => {
         clearTimeout(timer);
-        if (entry.isIntersecting) timer = setTimeout(() => start.current(), playsAfter);
+        if (entry.isIntersecting) timer = setTimeout(begin, PAUSE_MS);
       },
       { threshold: 0.6 },
     );
@@ -55,7 +61,7 @@ export function BillingDemo({ demo, playsAfter }: { demo: TryBilling; playsAfter
       clearTimeout(timer);
       watcher.disconnect();
     };
-  }, [still, playsAfter]);
+  }, [still]);
   const link = invoice
     ? buildUpiPaymentUrl({
         upiId: "freshmart@example", // no bank uses "example", so nobody can be paid by mistake

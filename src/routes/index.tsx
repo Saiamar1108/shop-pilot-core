@@ -137,7 +137,7 @@ function LandingPage() {
                 <div className="arrive-soft mt-8 hidden flex-wrap gap-3 lg:flex">{buttons}</div>
               </div>
               <div className="arrive-card">
-                <BillingDemo demo={demo} playsAfter={700} />
+                <BillingDemo demo={demo} />
               </div>
               <div className="flex flex-col gap-3 sm:flex-row lg:hidden">{buttons}</div>
             </div>
