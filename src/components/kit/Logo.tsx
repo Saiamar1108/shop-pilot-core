@@ -37,6 +37,8 @@ export function Logo({
   const fold = (half: "left" | "right") =>
     moving
       ? {
+          // Without a starting shape, the first frame has none at all.
+          initial: { d: PLANE[half] },
           animate: { d: [PLANE[half], BILL[half], BILL[half], PLANE[half], PLANE[half]] },
           transition: timing,
         }
