@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
-import { Zap } from "lucide-react";
 import type { ReactNode } from "react";
+import { Brand } from "@/components/kit/Logo";
 
 type AuthLayoutProps = {
   children: ReactNode;
@@ -19,7 +19,7 @@ export function AuthLayout({ children, title, subtitle }: AuthLayoutProps) {
   return (
     <div className="grid min-h-screen lg:grid-cols-2">
       <aside className="hidden border-r border-border bg-secondary p-10 lg:flex lg:flex-col xl:p-14">
-        <Brand />
+        <Home />
         <div className="my-auto max-w-md py-10">
           <h2 className="text-3xl font-semibold leading-[1.2]">{title}</h2>
           <p className="mt-3 text-lg text-muted-foreground">{subtitle}</p>
@@ -50,7 +50,7 @@ export function AuthLayout({ children, title, subtitle }: AuthLayoutProps) {
 
       <main className="flex flex-col px-4 py-6 sm:px-6 lg:px-10">
         <div className="lg:hidden">
-          <Brand />
+          <Home />
         </div>
         <div className="m-auto w-full max-w-md py-8">{children}</div>
       </main>
@@ -58,13 +58,8 @@ export function AuthLayout({ children, title, subtitle }: AuthLayoutProps) {
   );
 }
 
-function Brand() {
-  return (
-    <Link to="/" className="flex min-h-11 w-fit items-center gap-2.5">
-      <span className="grid h-8 w-8 place-items-center rounded-md bg-primary text-primary-foreground">
-        <Zap className="h-4 w-4" fill="currentColor" aria-hidden />
-      </span>
-      <span className="font-display text-base font-semibold">ShopPilot AI</span>
-    </Link>
-  );
-}
+const Home = () => (
+  <Link to="/" className="flex min-h-11 w-fit items-center">
+    <Brand onFirstSight />
+  </Link>
+);

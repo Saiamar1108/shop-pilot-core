@@ -1,9 +1,9 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { MotionConfig } from "framer-motion";
-import { Zap } from "lucide-react";
 import { BillingDemo } from "@/components/landing/BillingDemo";
 import { ShopAfter } from "@/components/landing/ShopAfter";
 import { useTryBilling } from "@/components/landing/use-try-billing";
+import { Brand } from "@/components/kit/Logo";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/AuthContext";
 
@@ -76,11 +76,9 @@ function LandingPage() {
       <div className="min-h-screen bg-background">
         <header className="sticky top-0 z-20 border-b border-border bg-background">
           <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 px-4 md:h-16 md:px-6">
-            <Link to="/" className="flex items-center gap-2.5">
-              <span className="grid h-8 w-8 place-items-center rounded-md bg-primary text-primary-foreground">
-                <Zap className="h-4 w-4" fill="currentColor" aria-hidden />
-              </span>
-              <span className="font-semibold">ShopPilot AI</span>
+            <Link to="/" className="flex min-h-11 items-center">
+              {/* It also flies when a visitor's bill is paid. */}
+              <Brand onFirstSight play={demo.shop.bills.filter((bill) => bill.paid).length} />
             </Link>
             {user ? (
               <Button className="h-11" asChild>

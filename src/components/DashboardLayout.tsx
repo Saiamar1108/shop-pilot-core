@@ -22,10 +22,10 @@ import {
   Truck,
   Users,
   X,
-  Zap,
   type LucideIcon,
 } from "lucide-react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Brand } from "@/components/kit/Logo";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useAuth } from "@/contexts/AuthContext";
@@ -197,11 +197,8 @@ export function DashboardLayout({
         >
           <div className="flex h-full flex-col">
             <div className="flex h-16 shrink-0 items-center justify-between px-5">
-              <Link to="/" className="flex items-center gap-2.5">
-                <span className="grid h-8 w-8 place-items-center rounded-md bg-primary text-primary-foreground">
-                  <Zap className="h-4 w-4" fill="currentColor" aria-hidden />
-                </span>
-                <span className="font-display text-base font-semibold">ShopPilot AI</span>
+              <Link to="/" className="flex min-h-11 items-center">
+                <Brand />
               </Link>
               <Button
                 variant="ghost"
