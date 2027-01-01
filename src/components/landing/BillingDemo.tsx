@@ -89,6 +89,8 @@ export function BillingDemo({ demo }: { demo: TryBilling }) {
           onSubmit={() => demo.take(demo.typed)}
           onListen={speech.start}
           onStop={speech.stop}
+          language={demo.language}
+          onLanguage={demo.setLanguage}
         />
         <p role="status" className="text-sm font-medium text-destructive">
           {demo.notice && <span className="block pt-2">{demo.notice}</span>}

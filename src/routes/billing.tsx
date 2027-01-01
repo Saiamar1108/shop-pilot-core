@@ -13,6 +13,7 @@ import { Ticker } from "@/components/kit/Ticker";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/AuthContext";
 import { useSpeech } from "@/hooks/use-speech";
+import { useVoiceLanguage } from "@/hooks/use-voice-language";
 import {
   createInvoice,
   getCustomers,
@@ -47,7 +48,7 @@ import {
 import { emitDataRefresh } from "@/lib/live-refresh";
 import { notePayment, noteSale } from "@/lib/shop-changes";
 import { cn } from "@/lib/utils";
-import { parseVoiceInvoice } from "@/lib/voice-invoice";
+import { bestHearing, parseVoiceInvoice } from "@/lib/voice-invoice";
 
 export const Route = createFileRoute("/billing")({
   ssr: false, // the session lives in the browser, so the server cannot check it
@@ -278,7 +279,11 @@ function BillingPage() {
     if (settled) billArea.current?.scrollIntoView({ block: "start" });
   }, [settled, step]);
 
-  const speech = useSpeech(take);
+  const [language, setLanguage] = useVoiceLanguage();
+  const speech = useSpeech(take, {
+    language,
+    choose: (guesses) => bestHearing(guesses, customers, products),
+  });
 
   const create = async () => {
     if (busy.current) return;
@@ -778,6 +783,8 @@ function BillingPage() {
               onSubmit={() => take(typed)}
               onListen={speech.start}
               onStop={speech.stop}
+              language={language}
+              onLanguage={setLanguage}
             />
           </div>
 

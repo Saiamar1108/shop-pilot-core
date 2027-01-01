@@ -1,11 +1,12 @@
 import { useReducedMotion } from "framer-motion";
 import { useEffect, useRef, useState } from "react";
 import { useSpeech } from "@/hooks/use-speech";
+import { useVoiceLanguage } from "@/hooks/use-voice-language";
 import type { Invoice } from "@/lib/api";
 import { addOrder, addProduct, type BillLine, type Question } from "@/lib/bill";
 import { thud } from "@/lib/feel";
 import { makeBill, payBill, sampleShop } from "@/lib/sample-shop";
-import { parseVoiceInvoice } from "@/lib/voice-invoice";
+import { bestHearing, parseVoiceInvoice } from "@/lib/voice-invoice";
 
 const LETTER_MS = 38;
 
@@ -62,7 +63,11 @@ export function useTryBilling() {
     land(before, result.lines);
     setQuestions(result.questions);
   };
-  const speech = useSpeech(take);
+  const [language, setLanguage] = useVoiceLanguage();
+  const speech = useSpeech(take, {
+    language,
+    choose: (guesses) => bestHearing(guesses, shop.customers, shop.products),
+  });
 
   /** Types an example as a person would, so it is clear what the box is for. */
   const play = (example: string) => {
@@ -98,6 +103,8 @@ export function useTryBilling() {
     typed,
     notice: speech.problem ?? notice,
     speech,
+    language,
+    setLanguage,
     fresh,
     batch,
     bills,
