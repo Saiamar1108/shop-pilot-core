@@ -183,7 +183,13 @@ function LandingPage() {
             </div>
             <Finale />
             <p className="mx-auto max-w-6xl px-4 pb-6 text-sm md:px-6">
-              The names and amounts on this page are samples.
+              The names and amounts on this page are samples.{" "}
+              <Link
+                to="/install"
+                className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4"
+              >
+                Install it on your phone
+              </Link>
             </p>
           </section>
         </main>

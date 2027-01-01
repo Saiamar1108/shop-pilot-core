@@ -1,0 +1,23 @@
+{
+  "id": "/",
+  "name": "ShopPilot AI",
+  "short_name": "ShopPilot AI",
+  "description": "Billing, stock and dues for small shops. Say the order, and the bill is ready.",
+  "lang": "en-IN",
+  "start_url": "/dashboard",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#18181b",
+  "theme_color": "#ffffff",
+  "categories": ["business", "finance", "productivity"],
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "New bill", "url": "/billing", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Who owes me", "url": "/customers", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] }
+  ]
+}
