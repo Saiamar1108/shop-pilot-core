@@ -11,7 +11,7 @@ after(() => api?.stop());
 const stats = async () => (await api.request("GET", "/stats")).body.data;
 
 test("the landing page counts real shops, and never the demo shop", async () => {
-  assert.deepEqual(await stats(), { shops: 0, activeNow: 0 });
+  assert.deepEqual(await stats(), { shops: 0 });
   await api.login("demo@shoppilot.ai", "Demo@123");
   assert.equal((await stats()).shops, 0);
 
@@ -20,15 +20,8 @@ test("the landing page counts real shops, and never the demo shop", async () => 
   assert.equal((await stats()).shops, 2);
 });
 
-test("people signed in just now are counted once for each device", async () => {
-  const before = (await stats()).activeNow;
-  await api.login("demo@shoppilot.ai", "Demo@123");
-  await api.login("demo@shoppilot.ai", "Demo@123");
-  assert.equal((await stats()).activeNow, before + 2);
-});
-
-test("anyone can read the counts, and nothing else", async () => {
+test("anyone can read the count, and nothing else", async () => {
   const reply = await api.request("GET", "/stats");
   assert.equal(reply.status, 200);
-  assert.deepEqual(Object.keys(reply.body.data).sort(), ["activeNow", "shops"]);
+  assert.deepEqual(Object.keys(reply.body.data), ["shops"]);
 });

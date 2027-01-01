@@ -2,7 +2,7 @@ import { motion, useInView, useReducedMotion } from "framer-motion";
 import { useEffect, useRef, useState } from "react";
 import type { LiveCounter } from "@/components/landing/use-live-count";
 import { Ticker } from "@/components/kit/Ticker";
-import { activeText, shopsText } from "@/lib/live-count";
+import { shopsText } from "@/lib/live-count";
 import { PLANE } from "@/lib/logo-shape";
 
 /** How many shops have joined, straight from the database, and changing while you look. */
@@ -64,18 +64,7 @@ export function LiveShops({ live: { count, asked } }: { live: LiveCounter }) {
                 : "Counting the shops…"}
           </p>
         )}
-        {count && count.activeNow > 0 && (
-          <p className="mt-6 flex items-center gap-3 text-lg md:mt-8 md:text-xl">
-            <span aria-hidden className="relative flex h-3 w-3 shrink-0">
-              <span className="absolute inset-0 animate-ping rounded-full bg-[#ff7a3d]" />
-              <span className="relative h-3 w-3 rounded-full bg-[#ff7a3d]" />
-            </span>
-            {activeText(count.activeNow)}
-          </p>
-        )}
-        <p className="mt-3 max-w-md text-white/75">
-          The shared demo shop is not counted as a shop. People trying it are counted as people.
-        </p>
+        <p className="mt-6 max-w-md text-white/75 md:mt-8">The shared demo shop is not counted.</p>
       </div>
     </section>
   );
