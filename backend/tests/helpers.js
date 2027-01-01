@@ -18,7 +18,7 @@ function getFreePort() {
 
 // Runs the real server.js against a throwaway MongoDB. `prepare` can fill the
 // database first, to stand in for one that an older version left behind.
-async function startApi({ prepare } = {}) {
+async function startApi({ prepare, env = {} } = {}) {
   const mongo = await MongoMemoryServer.create();
   await prepare?.(mongo.getUri("shoppilot-test"));
   const port = await getFreePort();
@@ -37,6 +37,7 @@ async function startApi({ prepare } = {}) {
       TAX_RATE: "",
       DEMO_PHONE: "",
       DEMO_UPI_ID: "",
+      ...env,
     },
   });
   server.stdout.on("data", (chunk) => (output += chunk));

@@ -405,4 +405,4 @@ async function seedDemoAccount() {
   }
 }
 
-module.exports = { isDemoShop, resetDemoShop, seedDemoAccount };
+module.exports = { DEMO_EMAIL, isDemoShop, resetDemoShop, seedDemoAccount };

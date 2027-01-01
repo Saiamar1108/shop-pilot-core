@@ -5,8 +5,10 @@ import { Arrival, SKIP_IF_SEEN } from "@/components/landing/Arrival";
 import { BillingDemo } from "@/components/landing/BillingDemo";
 import { Fills } from "@/components/landing/Fills";
 import { Journey } from "@/components/landing/Journey";
+import { LiveShops } from "@/components/landing/LiveShops";
 import { ShopAfter } from "@/components/landing/ShopAfter";
 import { Talk } from "@/components/landing/Talk";
+import { useLiveCount } from "@/components/landing/use-live-count";
 import { useTryBilling } from "@/components/landing/use-try-billing";
 import { Logo } from "@/components/kit/Logo";
 import { Finale } from "@/components/landing/Finale";
@@ -54,6 +56,7 @@ const PROMISES = [
 
 function LandingPage() {
   const demo = useTryBilling();
+  const live = useLiveCount();
   const { user } = useAuth();
   const [pointed, setPointed] = useState(0);
   const paid = demo.shop.bills.filter((bill) => bill.paid).length;
@@ -144,6 +147,7 @@ function LandingPage() {
           </div>
 
           <ShopAfter demo={demo} />
+          <LiveShops live={live} />
           <Journey />
           <Talk />
 
