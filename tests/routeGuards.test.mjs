@@ -2,7 +2,14 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { loadApp, startStubApi } from "./helpers.mjs";
 
-const PUBLIC_PAGES = ["/", "/login", "/register", "/forgot-password", "/reset-password"];
+const PUBLIC_PAGES = [
+  "/",
+  "/login",
+  "/register",
+  "/forgot-password",
+  "/reset-password",
+  "/install",
+];
 const REDIRECT_ONLY = ["/ai-assistant"];
 
 let stub;
